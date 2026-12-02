@@ -38,6 +38,25 @@ html, body {
 
 #stage canvas { display: block; width: 100%; height: 100%; }
 
+/* The mirror over the top of the chase view: a frame on the canvas the second
+   view of the road behind the car is drawn into, dark at its edges like the
+   glass of a real mirror, and taking no taps meant for the road. */
+.bm-mirror {
+  position: absolute;
+  pointer-events: none;
+  border: 1px solid rgba(255, 194, 61, 0.34);
+  background: linear-gradient(
+    180deg,
+    rgba(10, 7, 16, 0.3),
+    rgba(10, 7, 16, 0.05) 44%,
+    rgba(10, 7, 16, 0.28)
+  );
+  box-shadow:
+    inset 0 0 14px 4px rgba(7, 4, 12, 0.78),
+    inset 0 0 2px 1px rgba(255, 214, 140, 0.16),
+    0 8px 18px rgba(0, 0, 0, 0.45);
+}
+
 /* Three has no text and no hit-testing, so every control and readout is a DOM
    element sitting over the canvas. The layer itself is transparent to touch —
    only its children take input — otherwise it would swallow every tap meant
@@ -72,4 +91,3242 @@ html, body {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   color: var(--fg);
+}
+
+
+/* ---- the game's own interface ----------------------------------------- */
+/* The race keeps its palette in both appearances: a dusk city is the look. */
+
+#hud {
+  --gold: #ffc23d;
+  --ember: #ff7a3d;
+  --ice: #58e0ff;
+  font-family: -apple-system, system-ui, sans-serif;
+}
+
+/* A readout sits over the world and must never eat a tap meant for the road. */
+#hud > .hud-text,
+#hud > .bm-minimap,
+#hud > .bm-bar,
+#hud > .bm-fuelgauge,
+#hud > .bm-flash,
+#hud > .bm-heat,
+#hud > .bm-chase {
+  pointer-events: none;
+}
+
+.bm-minimap {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 194, 61, 0.28);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+
+.bm-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 86px;
+  transform: translateX(-50%);
+  width: min(210px, 46vw);
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(20, 10, 30, 0.72);
+  border: 1px solid rgba(255, 194, 61, 0.32);
+  overflow: hidden;
+}
+
+.bm-bar-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ffd479, #ff8a3d);
+  transition: background 140ms linear;
+}
+
+/* What is left in the tank, over the speed: a bar that goes amber under a
+   quarter and red when it is dry, with the tyres under it once they are worn. */
+.bm-fuelgauge {
+  position: absolute;
+  left: 50%;
+  bottom: 178px;
+  transform: translateX(-50%);
+  width: min(190px, 48vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.bm-fuelgauge-bar {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(20, 10, 30, 0.72);
+  border: 1px solid rgba(255, 194, 61, 0.32);
+  overflow: hidden;
+}
+
+.bm-fuelgauge-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ffe9b8, #ffc23d);
+  transition: width 220ms linear, background 220ms linear;
+}
+
+.bm-fuelgauge-tread {
+  min-height: 11px;
+  font-size: 9px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: rgba(255, 178, 108, 0.9);
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-fuelgauge-warm {
+  min-height: 11px;
+  font-size: 9px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.45);
+  transition: color 240ms linear;
+}
+
+.bm-tacho {
+  position: absolute;
+  left: 14px;
+  bottom: 150px;
+  width: 96px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bm-tacho-bar {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(20, 10, 30, 0.72);
+  border: 1px solid rgba(255, 194, 61, 0.32);
+  overflow: hidden;
+}
+
+.bm-tacho-fill {
+  height: 100%;
+  width: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #7df2ff, #ffc23d);
+  transition: width 90ms linear, background 120ms linear;
+}
+
+.bm-tacho-label {
+  min-height: 11px;
+  font-size: 9px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: rgba(255, 232, 184, 0.62);
+  transition: color 120ms linear;
+}
+
+.bm-flash {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  transform: translate(-50%, -50%) scale(0.7);
+  font-size: 44px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 2px;
+  color: #fff2c9;
+  text-shadow: 0 0 30px rgba(255, 138, 61, 0.9), 0 8px 26px rgba(0, 0, 0, 0.8);
+  opacity: 0;
+}
+
+.bm-flash.show { animation: bm-flash 1.6s ease-out forwards; }
+
+@keyframes bm-flash {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.7); }
+  16% { opacity: 1; transform: translate(-50%, -50%) scale(1.06); }
+  72% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -64%) scale(1); }
+}
+
+.bm-panel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: radial-gradient(circle at 50% 22%, rgba(72, 24, 92, 0.6), rgba(8, 5, 14, 0.92));
+  -webkit-backdrop-filter: blur(7px);
+  backdrop-filter: blur(7px);
+}
+
+.bm-card {
+  width: min(450px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 22px 20px 18px;
+  border-radius: 24px;
+  background: linear-gradient(165deg, rgba(42, 24, 62, 0.97), rgba(13, 8, 20, 0.98));
+  border: 1px solid rgba(255, 194, 61, 0.3);
+  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  color: #f7f1ff;
+}
+
+.bm-kicker {
+  font-size: 11px;
+  letter-spacing: 2.4px;
+  text-transform: uppercase;
+  color: var(--gold, #ffc23d);
+  margin-bottom: 8px;
+}
+
+.bm-title {
+  font-size: 26px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: -0.4px;
+  line-height: 1.12;
+  margin-bottom: 14px;
+  color: #fff6e2;
+}
+
+.bm-line {
+  font-size: 15px;
+  line-height: 1.5;
+  color: rgba(247, 241, 255, 0.82);
+  margin-bottom: 10px;
+}
+
+.bm-meta {
+  margin: 12px 0 16px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 194, 61, 0.1);
+  border: 1px solid rgba(255, 194, 61, 0.22);
+  font-size: 11px;
+  letter-spacing: 1.3px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+.bm-btn {
+  display: block;
+  width: 100%;
+  margin-top: 9px;
+  padding: 14px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #f7f1ff;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.bm-btn:active { transform: scale(0.98); }
+
+.bm-btn.primary {
+  background: linear-gradient(135deg, #ffd479, #ff7a3d);
+  border-color: transparent;
+  color: #24102c;
+}
+
+.bm-btn.small {
+  width: auto;
+  min-width: 86px;
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 13px;
+}
+
+.bm-btn:disabled,
+.bm-btn.is-locked {
+  opacity: 0.42;
+}
+
+/* Selling reads red: it takes a car out of the garage. */
+.bm-btn.small.is-sell {
+  border-color: rgba(255, 90, 61, 0.45);
+  color: #ffb3a3;
+}
+
+.bm-rowhead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.bm-label {
+  font-size: 10px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.55);
+}
+
+.bm-cash {
+  font-size: 20px;
+  font-weight: 800;
+  color: #ffc23d;
+}
+
+.bm-section {
+  margin: 16px 0 8px;
+  font-size: 10px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: rgba(255, 212, 121, 0.7);
+}
+
+.bm-car,
+.bm-up {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.bm-car.is-active {
+  border-color: rgba(255, 194, 61, 0.45);
+  background: rgba(255, 194, 61, 0.09);
+}
+
+/* A car in the yard reads red on the list, not gold. */
+.bm-car.is-held {
+  border-color: rgba(255, 90, 61, 0.4);
+  background: rgba(255, 90, 61, 0.08);
+}
+
+.bm-car-info,
+.bm-up-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.bm-car-name { font-size: 14px; font-weight: 700; }
+
+.bm-car-tag {
+  font-size: 10px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.5);
+}
+
+.bm-up-name { font-size: 13px; }
+
+.bm-badge {
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #ffc23d;
+  color: #24102c;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.3px;
+  white-space: nowrap;
+}
+
+.bm-pips {
+  display: flex;
+  gap: 3px;
+  margin-top: 5px;
+}
+
+.bm-pip {
+  width: 14px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.bm-pip.on { background: #ffc23d; }
+
+.bm-results {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 13px;
+  color: rgba(247, 241, 255, 0.8);
+}
+
+.bm-results strong {
+  color: #fff6e2;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+
+/* The heat the city has on the player, under the map. */
+.bm-heat {
+  position: absolute;
+  top: 132px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 7px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 194, 61, 0.22);
+  background: rgba(14, 9, 22, 0.6);
+}
+
+.bm-heat-seg {
+  width: 16px;
+  height: 8px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.bm-heat-seg.on {
+  background: #ff5a3d;
+  box-shadow: 0 0 9px rgba(255, 90, 61, 0.75);
+}
+
+.bm-heat.chasing {
+  border-color: rgba(255, 90, 61, 0.85);
+  animation: bm-heat-pulse 0.85s ease-in-out infinite;
+}
+
+@keyframes bm-heat-pulse {
+  0%, 100% { border-color: rgba(255, 90, 61, 0.35); }
+  50% { border-color: rgba(255, 90, 61, 0.95); }
+}
+
+.bm-chase {
+  position: absolute;
+  top: 160px;
+  right: 12px;
+  font-size: 10px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  text-align: right;
+  color: #ff9a7a;
+}
+
+
+/* The paint bay: a line of swatches, each with what it costs. */
+.bm-paint {
+  margin-bottom: 12px;
+}
+
+.bm-paint-label {
+  margin-bottom: 7px;
+  font-size: 10px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.55);
+}
+
+.bm-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.bm-swatch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.bm-chip {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 -3px 6px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+
+.bm-chip.is-on {
+  outline: 2px solid #ffc23d;
+  outline-offset: 2px;
+}
+
+.bm-chip.is-empty {
+  background: rgba(255, 255, 255, 0.05);
+  border-style: dashed;
+}
+
+.bm-chip.is-locked {
+  opacity: 0.35;
+}
+
+.bm-chip-price {
+  font-size: 9px;
+  letter-spacing: 0.3px;
+  color: rgba(247, 241, 255, 0.6);
+}
+
+
+/* The garage is a sheet, not a wall: the car stays in view above it, so a
+   paint job can be watched as it is picked. */
+.bm-panel.is-sheet {
+  align-items: flex-end;
+  padding: 10px;
+  background: linear-gradient(to top, rgba(8, 5, 14, 0.85), rgba(8, 5, 14, 0.18) 58%, transparent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.bm-card.is-sheet {
+  max-height: 55%;
+  width: min(560px, 100%);
+}
+
+
+/* The rival board: one row per beaten rival, with the three stakes under the
+   name so a thumb reaches any of them on a phone. */
+.bm-rival {
+  padding: 10px 12px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.bm-rival-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.bm-stakes {
+  display: flex;
+  gap: 7px;
+}
+
+.bm-stakes .bm-btn {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 4px;
+  font-size: 12px;
+}
+
+/* The biggest stake on the board is the rival's car itself. */
+.bm-stakes .bm-btn.is-slip {
+  background: rgba(255, 194, 61, 0.16);
+  border-color: rgba(255, 194, 61, 0.5);
+  color: #ffd479;
+}
+
+
+/* The lights: a card over the road rather than a wall, because the player is
+   still rolling while they decide what to put on the line. */
+.bm-prompt {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  transform: translate(-50%, -50%);
+  width: min(330px, 86%);
+}
+
+.bm-prompt-card {
+  padding: 16px 16px 12px;
+  border-radius: 18px;
+}
+
+.bm-prompt-card .bm-title {
+  font-size: 20px;
+  margin-bottom: 6px;
+}
+
+.bm-prompt-card .bm-line {
+  font-size: 13px;
+  margin-bottom: 10px;
+}
+
+.bm-prompt-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 9px;
+}
+
+
+/* A dented panel reads red, where an upgrade reads gold. */
+.bm-pip.hurt {
+  background: #ff5a3d;
+}
+
+/* The championship table: everybody on the grid, the player picked out. */
+.bm-standings {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 4px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 13px;
+}
+
+.bm-standings.is-player {
+  border-color: rgba(255, 194, 61, 0.35);
+  background: rgba(255, 194, 61, 0.12);
+}
+
+.bm-standings-place {
+  width: 18px;
+  font-weight: 800;
+  color: rgba(255, 212, 121, 0.8);
+}
+
+.bm-standings-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.bm-standings-points {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+/* ---- the map of Compton ------------------------------------------------ *//* A dark plum screen with a gold edge: the streets below, the routes on them,
+   and a sheet of jumps along the bottom. */
+
+.bm-map {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: radial-gradient(circle at 50% 18%, rgba(58, 24, 78, 0.98), rgba(14, 8, 22, 0.99));
+  box-shadow: inset 0 0 0 2px rgba(255, 194, 61, 0.55);
+  color: #f7f1ff;
+}
+
+.bm-map-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-map-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  color: #ffd479;
+}
+
+.bm-map-cash {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffc23d;
+}
+
+.bm-map-close,
+.bm-dyno-close,
+.bm-daybook-close,
+.bm-ledger-close,
+.bm-decal-close,
+.bm-album-close,
+.bm-fleet-close,
+.bm-fuel-close,
+.bm-builder-close,
+.bm-driver-close,
+.bm-setup-close,
+.bm-calendar-close,
+.bm-slips-close,
+.bm-trophy-close,
+.bm-tree-close {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid rgba(255, 194, 61, 0.4);
+  border-radius: 50%;
+  background-color: rgba(255, 255, 255, 0.08);
+  background-image: var(--icon-x);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 50%;
+  cursor: pointer;
+}
+
+.bm-map-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bm-map-frame {
+  position: relative;
+  border-radius: 16px;
+  border: 1px solid rgba(180, 140, 220, 0.22);
+  background: rgba(20, 12, 32, 0.7);
+}
+
+.bm-map-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.bm-map-pin {
+  position: absolute;
+  transform: translate(-50%, -5px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #ffe9b8;
+  cursor: pointer;
+}
+
+.bm-map-pin-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ffc23d;
+  box-shadow: 0 0 10px rgba(255, 194, 61, 0.8);
+}
+
+.bm-map-pin.has-rivals .bm-map-pin-dot {
+  background: #ff5a3d;
+  box-shadow: 0 0 10px rgba(255, 90, 61, 0.85);
+}
+
+.bm-map-pin-name {
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+}
+
+.bm-map-pin-lap {
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 212, 121, 0.85);
+}
+
+.bm-map-pin-rivals {
+  font-size: 9px;
+  white-space: nowrap;
+  color: #ff9a7a;
+}
+
+.bm-map-garage {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 194, 61, 0.5);
+  background-color: rgba(255, 194, 61, 0.16);
+  background-image: var(--icon-wrench);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 58%;
+}
+
+.bm-map-impound {
+  position: absolute;
+  transform: translate(-50%, -12px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.bm-map-impound-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 194, 61, 0.5);
+  background-color: rgba(255, 194, 61, 0.16);
+  background-image: var(--icon-lock);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 58%;
+}
+
+.bm-map-sheet {
+  max-height: 36%;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bm-map-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.bm-map-row-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.bm-map-row-name {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.bm-map-row-lap {
+  font-size: 10px;
+  letter-spacing: 1px;
+  color: rgba(247, 241, 255, 0.55);
+}
+
+/* ---- what the city says ------------------------------------------------ */
+/* A line of radio chat along the top: it slides in, sits a few seconds, and
+   slides away again. */
+
+#hud > .bm-chatter {
+  position: absolute;
+  top: 136px;
+  left: 14px;
+  right: 140px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 194, 61, 0.25);
+  background: rgba(14, 9, 22, 0.78);
+  opacity: 0;
+  transform: translateY(-10px);
+  transition: opacity 260ms ease, transform 340ms ease;
+  pointer-events: none;
+}
+
+#hud > .bm-chatter.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.bm-chatter-speaker {
+  margin-bottom: 3px;
+  font-size: 9px;
+  letter-spacing: 2.2px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+.bm-chatter-line {
+  font-size: 12px;
+  line-height: 1.35;
+  color: rgba(247, 241, 255, 0.9);
+}
+
+/* ---- the dyno ---------------------------------------------------------- */
+/* A pull written as two curves: what the car was, and what the parts made it. */
+
+.bm-dyno {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: radial-gradient(circle at 50% 18%, rgba(58, 24, 78, 0.98), rgba(14, 8, 22, 0.99));
+  box-shadow: inset 0 0 0 2px rgba(255, 194, 61, 0.55);
+  color: #f7f1ff;
+}
+
+.bm-dyno-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-dyno-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+.bm-dyno-cash {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffc23d;
+}
+
+.bm-dyno-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 10px;
+}
+
+.bm-dyno-graph {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  border-radius: 14px;
+  border: 1px solid rgba(180, 140, 220, 0.22);
+  background: rgba(20, 12, 32, 0.7);
+}
+
+.bm-dyno-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* The tuned curve is swept in from the left when the drum is run. */
+.bm-dyno-curve {
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 1100ms ease-out;
+}
+
+.bm-dyno-curve.swept {
+  clip-path: inset(0 0 0 0);
+}
+
+.bm-dyno-numbers {
+  width: 108px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+}
+
+.bm-dyno-number {
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.bm-dyno-label {
+  font-size: 9px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.55);
+}
+
+.bm-dyno-value {
+  font-size: 16px;
+  font-weight: 800;
+  color: #fff6e2;
+}
+
+.bm-dyno-gain {
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(247, 241, 255, 0.4);
+}
+
+.bm-dyno-gain.is-up {
+  color: #ffd479;
+}
+
+.bm-dyno-gain.is-down {
+  color: #ff5a3d;
+}
+
+.bm-dyno-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 70px;
+  overflow-y: auto;
+}
+
+.bm-dyno-part {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.bm-dyno-part-name {
+  font-size: 10px;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.7);
+}
+
+/* ---- the week's races -------------------------------------------------- */
+/* Seven nights down a column, a night already run greyed out, and what the
+   whole week pays along the bottom. */
+
+.bm-calendar {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: radial-gradient(circle at 50% 18%, rgba(58, 24, 78, 0.98), rgba(14, 8, 22, 0.99));
+  box-shadow: inset 0 0 0 2px rgba(255, 194, 61, 0.55);
+  color: #f7f1ff;
+}
+
+.bm-calendar-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-calendar-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+.bm-calendar-cash {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffc23d;
+}
+
+.bm-calendar-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bm-calendar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.bm-calendar-row.is-done {
+  opacity: 0.42;
+}
+
+.bm-calendar-left {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bm-calendar-day {
+  width: 34px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+.bm-calendar-info {
+  min-width: 0;
+}
+
+.bm-calendar-route {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.bm-calendar-rival {
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.55);
+}
+
+.bm-calendar-right {
+  text-align: right;
+}
+
+.bm-calendar-reward {
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffd479;
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-calendar-note {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  font-size: 9px;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.6);
+}
+
+.bm-calendar-note-icon {
+  width: 12px;
+  height: 12px;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+}
+
+.bm-calendar-foot {
+  font-size: 10px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: rgba(255, 212, 121, 0.8);
+}
+
+/* ---- the co-driver ----------------------------------------------------- */
+/* The corner ahead, called from the passenger seat. */
+
+#hud > .bm-codriver {
+  position: absolute;
+  left: 14px;
+  bottom: 210px;
+  width: min(196px, 52%);
+  padding: 8px 11px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 194, 61, 0.28);
+  background: rgba(14, 9, 22, 0.75);
+  pointer-events: none;
+}
+
+.bm-codriver-who {
+  margin-bottom: 2px;
+  font-size: 9px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: rgba(255, 212, 121, 0.75);
+}
+
+.bm-codriver-call {
+  font-size: 18px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.3px;
+  color: #fff6e2;
+}
+
+.bm-codriver-meta {
+  font-size: 11px;
+  letter-spacing: 0.6px;
+  color: rgba(247, 241, 255, 0.72);
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-codriver-warn {
+  margin-top: 3px;
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: #ff5a3d;
+  opacity: 0;
+}
+
+.bm-codriver-warn.is-on {
+  opacity: 1;
+}
+
+/* ---- the police scanner ------------------------------------------------ */
+/* Which way the nearest cruiser lies, under the heat meter. */
+
+#hud > .bm-scanner {
+  position: absolute;
+  top: 184px;
+  right: 12px;
+  width: 96px;
+  padding: 7px 9px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 90, 61, 0.35);
+  background: rgba(14, 9, 22, 0.75);
+  pointer-events: none;
+  text-align: right;
+}
+
+.bm-scanner-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.bm-scanner-row + .bm-scanner-row {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(255, 90, 61, 0.25);
+}
+
+.bm-scanner-label {
+  font-size: 9px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: rgba(255, 154, 122, 0.85);
+}
+
+.bm-scanner-arrow {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: #ffd479;
+}
+
+.bm-scanner-meta {
+  font-size: 10px;
+  letter-spacing: 0.4px;
+  color: rgba(247, 241, 255, 0.72);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- photo mode --------------------------------------------------------- */
+/* Nothing on the screen but the car, the shutter and the way out. */
+
+#hud > .bm-photo {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.bm-photo-status {
+  position: absolute;
+  top: 18px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 11px;
+  letter-spacing: 2.2px;
+  text-transform: uppercase;
+  color: rgba(255, 232, 184, 0.78);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+}
+
+.bm-photo-button {
+  position: absolute;
+  left: 50%;
+  bottom: 38px;
+  transform: translateX(-50%);
+  width: 76px;
+  height: 76px;
+  padding: 0;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+  background-color: rgba(18, 10, 28, 0.6);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 52%;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.bm-photo-button:active {
+  transform: translateX(-50%) scale(0.94);
+}
+
+.bm-photo-exit {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 50%;
+  background-color: rgba(18, 10, 28, 0.6);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 50%;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+
+/* ---- the shop daybook --------------------------------------------------- */
+/* The customer cars down a column: who brought the car in, the work and what
+   the parts cost, and the fee with the days the job has left. A job already
+   seen to is greyed out, and what the open work pays sits along the bottom. */
+
+.bm-daybook {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: radial-gradient(circle at 50% 18%, rgba(58, 24, 78, 0.98), rgba(14, 8, 22, 0.99));
+  box-shadow: inset 0 0 0 2px rgba(255, 194, 61, 0.55);
+  color: #f7f1ff;
+}
+
+.bm-daybook-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-daybook-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+.bm-daybook-cash {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffc23d;
+}
+
+.bm-daybook-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bm-daybook-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* A job paid out, or a customer who walked, stays on the book greyed out. */
+.bm-daybook-row.is-done,
+.bm-daybook-row.is-lost {
+  opacity: 0.4;
+}
+
+.bm-daybook-left {
+  flex: 1;
+  min-width: 0;
+}
+
+.bm-daybook-car {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bm-daybook-customer {
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.55);
+}
+
+.bm-daybook-work {
+  width: 86px;
+}
+
+.bm-daybook-job {
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(255, 212, 121, 0.92);
+}
+
+.bm-daybook-parts {
+  font-size: 10px;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.5);
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-daybook-right {
+  width: 72px;
+  text-align: right;
+}
+
+.bm-daybook-fee {
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffd479;
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-daybook-days {
+  font-size: 9px;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.6);
+}
+
+.bm-daybook-foot {
+  font-size: 10px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: rgba(255, 212, 121, 0.8);
+}
+
+
+/* ---- the ledger of the week --------------------------------------------- */
+/* What the week took in and what it paid out, a line at a time, with the total
+   along the bottom in gold when the week is up and red when it is down. */
+
+.bm-ledger {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: radial-gradient(circle at 50% 18%, rgba(58, 24, 78, 0.98), rgba(14, 8, 22, 0.99));
+  box-shadow: inset 0 0 0 2px rgba(255, 194, 61, 0.55);
+  color: #f7f1ff;
+}
+
+.bm-ledger-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-ledger-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+.bm-ledger-cash {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffc23d;
+}
+
+.bm-ledger-week {
+  font-size: 10px;
+  letter-spacing: 2.4px;
+  text-transform: uppercase;
+  color: rgba(255, 212, 121, 0.7);
+}
+
+.bm-ledger-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bm-ledger-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* A line nothing happened on stays on the page, dimmed. */
+.bm-ledger-row.is-empty {
+  opacity: 0.4;
+}
+
+.bm-ledger-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.bm-ledger-name {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.bm-ledger-detail {
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.55);
+}
+
+.bm-ledger-amount {
+  font-size: 14px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-ledger-amount.is-in {
+  color: #ffd479;
+}
+
+.bm-ledger-amount.is-out {
+  color: #ff8a6a;
+}
+
+.bm-ledger-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 8px 4px 0;
+  border-top: 1px solid rgba(255, 194, 61, 0.28);
+}
+
+.bm-ledger-foot-label {
+  font-size: 10px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.62);
+}
+
+.bm-ledger-total {
+  font-size: 22px;
+  font-weight: 800;
+  font-style: italic;
+  color: #ffd479;
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-ledger-total.is-down {
+  color: #ff5a3d;
+}
+
+
+/* ---- the decal bay ------------------------------------------------------ */
+/* The plate, the line on the windscreen and the colour they are painted in,
+   with the car as it reads at the top and what it comes to along the bottom. */
+
+.bm-decal {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background: radial-gradient(circle at 50% 18%, rgba(58, 24, 78, 0.98), rgba(14, 8, 22, 0.99));
+  box-shadow: inset 0 0 0 2px rgba(255, 194, 61, 0.55);
+  color: #f7f1ff;
+}
+
+.bm-decal-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-decal-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+.bm-decal-cash {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffc23d;
+}
+
+/* The back of the car, with the windscreen over the plate. */
+.bm-decal-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 0 14px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(20, 14, 30, 0.9), rgba(30, 20, 44, 0.9));
+  border: 1px solid rgba(255, 194, 61, 0.22);
+}
+
+.bm-decal-glass {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: min(230px, 62%);
+  height: 26px;
+  border-radius: 6px 6px 2px 2px;
+  background: rgba(10, 8, 16, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.bm-decal-line {
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.bm-decal-plate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 132px;
+  height: 34px;
+  border-radius: 5px;
+  background: #f4f0e4;
+  border: 2px solid rgba(20, 18, 26, 0.55);
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+
+.bm-decal-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.bm-decal-label {
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: rgba(255, 212, 121, 0.78);
+}
+
+.bm-decal-keys {
+  display: grid;
+  grid-template-columns: repeat(13, 1fr);
+  gap: 4px;
+}
+
+.bm-decal-key {
+  min-height: 30px;
+  padding: 0;
+  border: 1px solid rgba(255, 194, 61, 0.28);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #f7f1ff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.bm-decal-key:active {
+  transform: scale(0.94);
+}
+
+.bm-decal-key.is-wide {
+  grid-column: span 3;
+  font-size: 13px;
+}
+
+.bm-decal-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bm-decal-preset {
+  padding: 7px 10px;
+  border: 1px solid rgba(255, 194, 61, 0.3);
+  border-radius: 9px;
+  background: rgba(255, 194, 61, 0.1);
+  color: #ffd479;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.bm-decal-field {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 194, 61, 0.3);
+  border-radius: 10px;
+  background: rgba(14, 9, 22, 0.72);
+  color: #f7f1ff;
+  font-family: inherit;
+  font-size: 14px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+}
+
+.bm-decal-swatches {
+  display: flex;
+  gap: 8px;
+}
+
+.bm-decal-swatch {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.bm-decal-swatch.is-on {
+  border-color: #ffd479;
+  box-shadow: 0 0 0 2px rgba(255, 212, 121, 0.35);
+}
+
+.bm-decal-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-decal-foot .bm-btn {
+  margin: 0;
+  flex: 1;
+}
+
+.bm-decal-cost {
+  min-width: 96px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 800;
+  color: #ffd479;
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-decal-note {
+  font-size: 10px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.5);
+}
+
+
+/* ---- the album of shots ------------------------------------------------- */
+/* The shots kept out of photo mode, two to a row and newest first, with the
+   car under each and the one opened across the whole screen. */
+
+.bm-album {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: radial-gradient(circle at 50% 18%, rgba(58, 24, 78, 0.98), rgba(14, 8, 22, 0.99));
+  box-shadow: inset 0 0 0 2px rgba(255, 194, 61, 0.55);
+  color: #f7f1ff;
+}
+
+.bm-album-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-album-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+.bm-album-count {
+  margin-left: auto;
+  font-size: 10px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.6);
+}
+
+.bm-album-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  align-content: start;
+}
+
+.bm-album-empty {
+  grid-column: span 2;
+  padding: 22px 14px;
+  border-radius: 12px;
+  border: 1px dashed rgba(255, 194, 61, 0.28);
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgba(247, 241, 255, 0.6);
+}
+
+.bm-album-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.bm-album-shot {
+  padding: 0;
+  border: 1px solid rgba(255, 194, 61, 0.28);
+  border-radius: 12px;
+  background: rgba(12, 8, 18, 0.8);
+  overflow: hidden;
+  cursor: pointer;
+  aspect-ratio: 16 / 9;
+}
+
+.bm-album-thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.bm-album-caption {
+  padding: 0 3px;
+}
+
+.bm-album-car {
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bm-album-place {
+  font-size: 9px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.55);
+}
+
+.bm-album-bin {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid rgba(255, 90, 61, 0.6);
+  border-radius: 50%;
+  background-color: rgba(18, 10, 28, 0.72);
+  background-image: var(--icon-trash-2);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 55%;
+  cursor: pointer;
+}
+
+/* One shot across the whole screen, with what it was of under it. */
+.bm-album-full {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px;
+  background: rgba(8, 5, 12, 0.97);
+}
+
+.bm-album-full-image {
+  width: 100%;
+  max-height: 62vh;
+  object-fit: contain;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 194, 61, 0.35);
+}
+
+.bm-album-full-meta {
+  text-align: center;
+}
+
+.bm-album-full-car {
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.bm-album-full-place {
+  font-size: 10px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.6);
+}
+
+.bm-album-full-cash {
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #ffd479;
+}
+
+.bm-album-full .bm-album-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+
+
+/* ---- the night market --------------------------------------------------- */
+/* What the stalls on Crenshaw have on the night the market is on: what each
+   sells, what it wants for it and how many it has left. */
+
+.bm-market {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: radial-gradient(circle at 50% 18%, rgba(58, 24, 78, 0.98), rgba(14, 8, 22, 0.99));
+  box-shadow: inset 0 0 0 2px rgba(255, 194, 61, 0.55);
+  color: #f7f1ff;
+}
+
+.bm-market-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-market-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+.bm-market-cash {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffc23d;
+}
+
+.bm-market-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bm-market-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* A stall with nothing left, or a part the car is already at the top of. */
+.bm-market-row.is-out {
+  opacity: 0.42;
+}
+
+.bm-market-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.bm-market-name {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.bm-market-shop {
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.55);
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-market-stock {
+  width: 92px;
+  text-align: right;
+}
+
+.bm-market-price {
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffd479;
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-market-left {
+  font-size: 9px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.6);
+}
+
+.bm-market-foot {
+  font-size: 10px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: rgba(255, 212, 121, 0.8);
+}
+
+
+/* ---- the pumps on the strip ---------------------------------------------- */
+/* What the gas station sells: a fill of the tank and a fresh set of tyres, what
+   each comes to on the night it is, and what is left of both. */
+
+.bm-fuel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: radial-gradient(circle at 50% 18%, rgba(58, 24, 78, 0.98), rgba(14, 8, 22, 0.99));
+  box-shadow: inset 0 0 0 2px rgba(255, 194, 61, 0.55);
+  color: #f7f1ff;
+}
+
+.bm-fuel-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-fuel-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+.bm-fuel-cash {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffc23d;
+}
+
+.bm-fuel-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bm-fuel-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* A tank already full, or something the cash in hand will not cover. */
+.bm-fuel-row.is-out {
+  opacity: 0.42;
+}
+
+.bm-fuel-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.bm-fuel-name {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.bm-fuel-detail {
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.55);
+}
+
+.bm-fuel-state {
+  width: 92px;
+  text-align: right;
+}
+
+.bm-fuel-price {
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffd479;
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-fuel-tag {
+  font-size: 9px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.6);
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-fuel-foot {
+  font-size: 10px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: rgba(255, 212, 121, 0.8);
+}
+
+
+/* ---- the fleet board ---------------------------------------------------- */
+/* Every car in the garage, a row a car: its plate on the left, four small gauges
+   in the middle — the tank, the tyres, the grime and the dents — and on the right
+   the one thing it needs, lit in amber, or that it is all set, in gold. */
+
+.bm-fleet {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: radial-gradient(circle at 50% 18%, rgba(58, 24, 78, 0.98), rgba(14, 8, 22, 0.99));
+  box-shadow: inset 0 0 0 2px rgba(255, 194, 61, 0.55);
+  color: #f7f1ff;
+}
+
+.bm-fleet-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-fleet-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+.bm-fleet-cash {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffc23d;
+}
+
+.bm-fleet-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.bm-fleet-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.045);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.bm-fleet-row.is-active {
+  border-color: rgba(255, 194, 61, 0.45);
+  background: rgba(255, 194, 61, 0.09);
+}
+
+/* A car in the yard is greyed out on the board, and it cannot be taken. */
+.bm-fleet-row.is-held {
+  border-color: rgba(255, 90, 61, 0.4);
+  background: rgba(255, 90, 61, 0.08);
+  opacity: 0.55;
+}
+
+.bm-fleet-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.bm-fleet-name {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.bm-fleet-tag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.5);
+}
+
+.bm-fleet-setup {
+  overflow: hidden;
+  font-size: 9px;
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+  color: rgba(255, 212, 121, 0.6);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bm-fleet-driving,
+.bm-fleet-yard {
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 8px;
+  letter-spacing: 1px;
+}
+
+.bm-fleet-driving {
+  background: rgba(255, 194, 61, 0.18);
+  color: #ffd479;
+}
+
+.bm-fleet-yard {
+  background: rgba(255, 90, 61, 0.18);
+  color: #ff9a7a;
+}
+
+/* The four of them, side by side, with a bar under each name. */
+.bm-fleet-gauges {
+  display: flex;
+  gap: 8px;
+  width: min(300px, 36%);
+}
+
+.bm-fleet-gauge {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.bm-fleet-gauge-name {
+  font-size: 8px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.45);
+}
+
+.bm-fleet-gauge-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(20, 10, 30, 0.72);
+  border: 1px solid rgba(255, 194, 61, 0.18);
+  overflow: hidden;
+}
+
+.bm-fleet-gauge-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  transition: width 220ms linear;
+}
+
+.bm-fleet-gauge-none {
+  font-size: 9px;
+  color: rgba(247, 241, 255, 0.3);
+}
+
+/* What a car needs reads amber, and one that needs nothing reads gold. */
+.bm-fleet-need,
+.bm-fleet-set {
+  width: 84px;
+  font-size: 9px;
+  letter-spacing: 1.2px;
+  text-align: right;
+  text-transform: uppercase;
+}
+
+.bm-fleet-need { color: #ffb03d; }
+.bm-fleet-set { color: #ffd479; }
+
+
+/* ---- rain on the glass -------------------------------------------------- */
+/* The windscreen drawn over the picture in the hood and bumper views: drops
+   running down it and the wipers sweeping them away. */
+
+#hud > .bm-glass {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+
+/* ---- the race builder --------------------------------------------------- */
+/* The route, the laps, the field and the weather, picked as rows of chips,
+   with what the race pays and costs under them. */
+
+.bm-builder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background: radial-gradient(circle at 50% 18%, rgba(58, 24, 78, 0.98), rgba(14, 8, 22, 0.99));
+  box-shadow: inset 0 0 0 2px rgba(255, 194, 61, 0.55);
+  color: #f7f1ff;
+}
+
+.bm-builder-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-builder-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+.bm-builder-cash {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffc23d;
+}
+
+.bm-builder-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bm-builder-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.bm-builder-label {
+  font-size: 10px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: rgba(255, 212, 121, 0.78);
+}
+
+.bm-builder-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bm-builder-chip {
+  padding: 8px 11px;
+  border: 1px solid rgba(255, 194, 61, 0.28);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(247, 241, 255, 0.75);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  cursor: pointer;
+}
+
+.bm-builder-chip.is-on {
+  border-color: rgba(255, 212, 121, 0.9);
+  background: rgba(255, 194, 61, 0.18);
+  color: #ffd479;
+}
+
+.bm-builder-summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 2px 4px;
+}
+
+.bm-builder-purse {
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffd479;
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-builder-fee {
+  font-size: 11px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.62);
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-builder-foot {
+  margin-top: auto;
+  display: flex;
+  gap: 8px;
+}
+
+.bm-builder-foot .bm-btn {
+  flex: 1;
+  margin: 0;
+}
+
+
+/* ---- the odometer on a car in the garage --------------------------------- */
+/* What the car has done, and the trip it is carrying with a small reset. */
+
+.bm-car-miles {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+}
+
+.bm-mile-total {
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.5);
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-mile-reset {
+  padding: 3px 7px;
+  border: 1px solid rgba(255, 194, 61, 0.28);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 212, 121, 0.85);
+  font-family: inherit;
+  font-size: 9px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.bm-mile-reset:disabled {
+  opacity: 0.4;
+}
+
+
+/* ---- the driver card ---------------------------------------------------- */
+/* The career at a glance: who is driving, the laps, and the three numbers the
+   city reads a driver by. */
+
+.bm-driver {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: radial-gradient(circle at 50% 18%, rgba(58, 24, 78, 0.98), rgba(14, 8, 22, 0.99));
+  box-shadow: inset 0 0 0 2px rgba(255, 194, 61, 0.55);
+  color: #f7f1ff;
+}
+
+.bm-driver-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-driver-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+.bm-driver-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 10px;
+}
+
+.bm-driver-left {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.bm-driver-name {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  color: #fff6e2;
+}
+
+.bm-driver-titleline {
+  font-size: 10px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: rgba(255, 212, 121, 0.8);
+}
+
+.bm-driver-plate {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.bm-driver-plateno {
+  padding: 4px 8px;
+  border-radius: 5px;
+  border: 2px solid rgba(20, 18, 26, 0.55);
+  background: #f4f0e4;
+  color: #14121a;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+}
+
+.bm-driver-platecar {
+  overflow: hidden;
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.55);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bm-driver-laps {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: auto;
+}
+
+.bm-driver-lap {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bm-driver-lapname {
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.6);
+}
+
+.bm-driver-laptime {
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffd479;
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-driver-right {
+  width: 42%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bm-driver-number {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.bm-driver-big {
+  font-size: 22px;
+  font-weight: 800;
+  font-style: italic;
+  color: #ffd479;
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-driver-caption {
+  font-size: 9px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.58);
+}
+
+.bm-driver-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.bm-driver-line {
+  font-size: 11px;
+  letter-spacing: 0.8px;
+  color: rgba(247, 241, 255, 0.72);
+}
+
+.bm-driver-note {
+  font-size: 9px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: rgba(255, 212, 121, 0.55);
+}
+
+
+
+/* ---- the set-up card ---------------------------------------------------- */
+/* What the car is set up with: what it comes to on the scales, the weight out
+   of it, the cage and the pressures, and every part fitted, on one card. */
+
+.bm-setup {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: radial-gradient(circle at 50% 18%, rgba(58, 24, 78, 0.98), rgba(14, 8, 22, 0.99));
+  box-shadow: inset 0 0 0 2px rgba(255, 194, 61, 0.55);
+  color: #f7f1ff;
+}
+
+.bm-setup-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-setup-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+.bm-setup-cash {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffc23d;
+}
+
+.bm-setup-head {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.bm-setup-car {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  color: #fff6e2;
+}
+
+.bm-setup-plate {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bm-setup-plateno {
+  padding: 4px 8px;
+  border-radius: 5px;
+  border: 2px solid rgba(20, 18, 26, 0.55);
+  background: #f4f0e4;
+  color: #14121a;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+}
+
+.bm-setup-platefor {
+  overflow: hidden;
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.55);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bm-setup-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.bm-setup-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.bm-setup-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.6);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bm-setup-value {
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffd479;
+  font-variant-numeric: tabular-nums;
+}
+
+/* What the car comes to against what the class allows: lit amber when it is over
+   it, so it would be turned away at the line, and gold when it is under. */
+.bm-setup-value.is-over {
+  color: #ff9a5a;
+}
+
+.bm-setup-value.is-under {
+  color: #ffd479;
+}
+
+.bm-setup-class {
+  margin: -1px 10px 4px;
+  font-size: 9px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: rgba(255, 212, 121, 0.55);
+}
+
+.bm-setup-sub {
+  margin-top: 4px;
+  font-size: 9px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: rgba(255, 212, 121, 0.7);
+}
+
+.bm-setup-note {
+  font-size: 9px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: rgba(255, 212, 121, 0.55);
+}
+
+
+
+/* ---- the time slips off the tower ---------------------------------------- */
+/* Every run down the strip written on a slip, newest first: the clock, the trap,
+   the reaction and the gap to the other lane, with the car under each. */
+
+.bm-slips {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: radial-gradient(circle at 50% 18%, rgba(58, 24, 78, 0.98), rgba(14, 8, 22, 0.99));
+  box-shadow: inset 0 0 0 2px rgba(255, 194, 61, 0.55);
+  color: #f7f1ff;
+}
+
+.bm-slips-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-slips-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+.bm-slips-count {
+  margin-left: auto;
+  font-size: 10px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.6);
+}
+
+.bm-slips-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bm-slips-empty {
+  padding: 22px 14px;
+  border-radius: 12px;
+  border: 1px dashed rgba(255, 194, 61, 0.28);
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgba(247, 241, 255, 0.6);
+}
+
+.bm-slips-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.bm-slips-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.bm-slips-car {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bm-slips-detail {
+  overflow: hidden;
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.55);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bm-slips-numbers {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-slips-clock {
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffd479;
+}
+
+.bm-slips-trap {
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  color: rgba(247, 241, 255, 0.62);
+}
+
+.bm-slips-gap {
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  color: rgba(127, 216, 255, 0.85);
+}
+
+/* A gap behind the other lane reads as one to be made up, in amber. */
+.bm-slips-gap.is-behind {
+  color: rgba(255, 138, 106, 0.9);
+}
+
+
+
+/* ---- the trophy case in the garage --------------------------------------- */
+/* What the night ladder came to: the champion's trophy on its shelf, a row for
+   every rung with the clock it was taken in, and the strip's two records. */
+
+.bm-trophy {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: radial-gradient(circle at 50% 18%, rgba(58, 24, 78, 0.98), rgba(14, 8, 22, 0.99));
+  box-shadow: inset 0 0 0 2px rgba(255, 194, 61, 0.55);
+  color: #f7f1ff;
+}
+
+.bm-trophy-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-trophy-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+.bm-trophy-cash {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffc23d;
+}
+
+/* The shelf the champion's trophy stands on, gold across the screen. */
+.bm-trophy-shelf {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 194, 61, 0.5);
+  background: linear-gradient(180deg, rgba(255, 194, 61, 0.22), rgba(255, 194, 61, 0.06));
+}
+
+/* The trophy itself: a gold cup on its stem, grey until it is turned round. */
+.bm-trophy-cup {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50% 50% 12px 12px;
+  border: 2px solid rgba(247, 241, 255, 0.28);
+  background: radial-gradient(circle at 50% 30%, rgba(247, 241, 255, 0.18), rgba(12, 8, 18, 0.6));
+  box-shadow: inset 0 -14px 0 rgba(255, 255, 255, 0.06);
+}
+
+.bm-trophy-cup.is-won {
+  border-color: #ffd479;
+  background: radial-gradient(circle at 50% 30%, #ffd479, #ffab1f);
+  box-shadow: 0 0 14px rgba(255, 194, 61, 0.55), inset 0 -14px 0 rgba(120, 68, 0, 0.35);
+}
+
+/* The medal that stands in for the trophy until the ladder is cleared. */
+.bm-trophy-medal {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid #ffd479;
+  background: radial-gradient(circle at 50% 30%, #ffe9b8, #ffc23d);
+  font-size: 12px;
+  font-weight: 800;
+  color: #2a1a00;
+}
+
+.bm-trophy-name {
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.bm-trophy-detail {
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.6);
+}
+
+.bm-trophy-purse {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffd479;
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-trophy-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bm-trophy-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* A rung still to be taken stays on the case, dimmed. */
+.bm-trophy-row.is-untaken {
+  opacity: 0.42;
+}
+
+.bm-trophy-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.bm-trophy-rival {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.bm-trophy-car {
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.55);
+}
+
+.bm-trophy-clock {
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffd479;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The strip's two records under the ladder. */
+.bm-trophy-records {
+  display: flex;
+  gap: 8px;
+}
+
+.bm-trophy-record {
+  flex: 1;
+  min-width: 0;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 194, 61, 0.28);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.bm-trophy-record.is-empty {
+  opacity: 0.45;
+}
+
+.bm-trophy-label {
+  font-size: 9px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.58);
+}
+
+.bm-trophy-value {
+  margin-top: 2px;
+  font-size: 16px;
+  font-weight: 800;
+  font-style: italic;
+  color: #ffd479;
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-trophy-recordcar {
+  margin-top: 1px;
+  overflow: hidden;
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.55);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bm-trophy-lost {
+  padding: 0 4px;
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: rgba(255, 138, 106, 0.8);
+}
+
+
+
+/* ---- the practice tree in the garage ------------------------------------ */
+/* A little tree on its pole with three bulbs: the ambers light as it counts
+   down, the green drops, and the reaction off it is read beside the button. */
+
+.bm-tree {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: radial-gradient(circle at 50% 18%, rgba(58, 24, 78, 0.98), rgba(14, 8, 22, 0.99));
+  box-shadow: inset 0 0 0 2px rgba(255, 194, 61, 0.55);
+  color: #f7f1ff;
+}
+
+.bm-tree-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-tree-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+/* The tree on its pole, standing in the middle of the card. */
+.bm-tree-stage {
+  display: flex;
+  justify-content: center;
+  padding: 6px 0 2px;
+}
+
+.bm-tree-pole {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 20px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 194, 61, 0.32);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.bm-tree-bulb {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid rgba(247, 241, 255, 0.22);
+  background: radial-gradient(circle at 50% 35%, rgba(247, 241, 255, 0.12), rgba(12, 8, 18, 0.7));
+  transition: background-color 90ms linear, box-shadow 90ms linear;
+}
+
+.bm-tree-bulb.is-amber.is-lit {
+  border-color: #ffd479;
+  background: radial-gradient(circle at 50% 35%, #ffd479, #ffab1f);
+  box-shadow: 0 0 14px rgba(255, 194, 61, 0.7);
+}
+
+.bm-tree-bulb.is-green.is-lit {
+  border-color: #45ff86;
+  background: radial-gradient(circle at 50% 35%, #a8ffbf, #2ee06a);
+  box-shadow: 0 0 16px rgba(69, 255, 134, 0.7);
+}
+
+/* The wide gold button, with the readouts stacked beside it. */
+.bm-tree-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.bm-tree-btn {
+  flex: 1;
+  min-height: 56px;
+  margin: 0;
+}
+
+.bm-tree-sides {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-width: 124px;
+}
+
+.bm-tree-side {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bm-tree-label {
+  font-size: 9px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.55);
+}
+
+.bm-tree-value {
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffd479;
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-tree-foot {
+  padding: 0 4px;
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: rgba(255, 212, 121, 0.7);
 }

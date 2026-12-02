@@ -22,6 +22,10 @@ export class Scene {
   /// Advance the game. `dt` is seconds since the last frame, already capped.
   update(dt) {}
 
+  /// Draw one more view over the frame that has just been rendered — a mirror,
+  /// a second look at what is behind the car. Nothing to draw by default.
+  drawOverlays() {}
+
   /// The panel changed size. The camera has already been updated.
   resize(width, height) {}
 
@@ -82,6 +86,10 @@ export class SceneManager {
       if (this.scene) {
         this.scene.update(dt);
         this.renderer.render(this.scene.root, this.camera);
+        // One more view can be drawn over the frame that was just rendered: the
+        // mirror in the chase view draws the road behind the car into a corner
+        // of the same canvas.
+        if (this.scene.drawOverlays) this.scene.drawOverlays();
       }
     });
   }

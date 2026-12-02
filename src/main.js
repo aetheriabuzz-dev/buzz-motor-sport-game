@@ -3,10 +3,19 @@
 
 import * as THREE from 'three';
 import { SceneManager } from './scene.js';
-import { BootScene } from './scenes/BootScene.js';
+import { TitleScene } from './scenes/TitleScene.js';
 import { themeColor } from './theme.js';
+import { registerIcons } from './icons.js';
 
 const stage = document.getElementById('stage');
+
+// Every symbol the interface uses, published once as a CSS variable.
+registerIcons([
+  'chevron-left', 'chevron-right', 'arrow-up', 'arrow-down',
+  'zap', 'wind', 'flag', 'wrench', 'radio', 'map', 'camera', 'lock', 'x',
+  'droplet', 'moon', 'play', 'rotate-ccw', 'trophy', 'users', 'megaphone', 'lightbulb',
+  'video', 'images', 'trash-2', 'truck', 'fuel', 'timer', 'swords', 'dices', 'eye'
+]);
 
 const renderer = new THREE.WebGLRenderer({
   antialias: true,
@@ -19,11 +28,13 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setClearColor(themeColor('--bg'));
 stage.appendChild(renderer.domElement);
 
-const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 500);
-camera.position.set(0, 3, 7);
-camera.lookAt(0, 0, 0);
+// The city is 480 units across and the sky dome sits at 660, so the far plane
+// has to reach past both or the horizon is clipped away.
+const camera = new THREE.PerspectiveCamera(62, 1, 0.5, 1200);
+camera.position.set(0, 4, 11);
+camera.lookAt(0, 1, 0);
 
 // On window so the running game can be inspected from outside the module graph.
 window.game = new SceneManager(renderer, camera, stage);
-window.game.start(BootScene);
+window.game.start(TitleScene);
 window.game.run();

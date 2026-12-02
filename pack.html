@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Buzz Motor Sport — download the game</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+    background: radial-gradient(900px 520px at 30% -10%, #2a1d3a, #0d0912 70%);
+    color: #f7f1ff;
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+  main {
+    width: 100%;
+    max-width: 520px;
+    padding: 24px;
+    border: 1px solid rgba(255, 194, 61, 0.45);
+    border-radius: 18px;
+    background: #150e1d;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+  }
+  .brand { display: flex; align-items: center; gap: 11px; margin-bottom: 18px; }
+  .logo {
+    width: 34px; height: 34px; border-radius: 10px;
+    display: grid; place-items: center;
+    border: 1px solid rgba(255, 194, 61, 0.7);
+    background: linear-gradient(135deg, #53257d, #241630);
+    font-weight: 800; color: #ffd479; font-size: 16px;
+  }
+  .name { font-weight: 800; letter-spacing: 3px; font-size: 12px; color: #ffd479; }
+  .tag { font-size: 11px; letter-spacing: 1.2px; color: rgba(247, 241, 255, 0.5); }
+  h1 { font-size: 19px; margin: 0 0 6px; color: #fff6e2; }
+  p { margin: 0 0 14px; color: rgba(247, 241, 255, 0.66); font-size: 13px; }
+  .btn {
+    display: block;
+    width: 100%;
+    padding: 13px 16px;
+    margin: 4px 0 12px;
+    border: 0;
+    border-radius: 12px;
+    text-align: center;
+    text-decoration: none;
+    font: inherit;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    color: #1a1220;
+    background: linear-gradient(135deg, #ffd479, #ffb03d);
+    cursor: pointer;
+  }
+  .btn.busy { background: #2a2036; color: rgba(247, 241, 255, 0.5); cursor: default; }
+  .btn.play {
+    background: rgba(255, 255, 255, 0.07);
+    color: #ffd479;
+    border: 1px solid rgba(255, 194, 61, 0.45);
+    font-weight: 600;
+  }
+  ul { margin: 0; padding: 0; list-style: none; border-top: 1px solid #241a30; }
+  li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 0;
+    border-bottom: 1px solid #241a30;
+    font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: rgba(247, 241, 255, 0.5);
+  }
+  li b { color: #f7f1ff; font-weight: 500; }
+  .note { margin-top: 14px; font-size: 12px; color: rgba(247, 241, 255, 0.5); }
+  .err { color: #ff8a6a; }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">
+    <div class="logo">B</div>
+    <div>
+      <div class="name">BUZZ MOTOR SPORT</div>
+      <div class="tag">Compton · the whole game</div>
+    </div>
+  </div>
+
+  <h1>Take the game with you</h1>
+  <p>Every file the game is made of, packed into one zip. It is the whole thing as
+    it plays here — nothing to install.</p>
+
+  <button id="save" class="btn busy" type="button" disabled>Collecting the files…</button>
+  <a class="btn play" href="./index.html">Play it here now</a>
+
+  <p id="status" class="note">Reading the files…</p>
+
+  <ul id="list"></ul>
+
+  <p class="note" id="tip">Unzip it, then open <b>index.html</b> from the unzipped
+    folder. The game is written in native ES modules, so a browser will only run it
+    from a folder served over http (a local server, or any web host) — opening the
+    file straight off the disk blocks the scripts.</p>
+</main>
+
+<script>
+(function () {
+  // Everything the game is made of. pack.html is the tool, not part of the game.
+  const FILES = [
+    'index.html',
+    'game.json',
+    'assets/icon.png',
+    'styles/main.css',
+    'src/main.js',
+    'src/scene.js',
+    'src/theme.js',
+    'src/icons.js',
+    'src/hud.js',
+    'src/input.js',
+    'src/audio.js',
+    'src/haptics.js',
+    'src/scenes/TitleScene.js',
+    'src/scenes/GameScene.js',
+    'src/game/car.js',
+    'src/game/carMeet.js',
+    'src/game/carModel.js',
+    'src/game/carPark.js',
+    'src/game/carWash.js',
+    'src/game/challenge.js',
+    'src/game/city.js',
+    'src/game/crew.js',
+    'src/game/dragStrip.js',
+    'src/game/driftLot.js',
+    'src/game/forecourt.js',
+    'src/game/gasStation.js',
+    'src/game/ghost.js',
+    'src/game/helicopter.js',
+    'src/game/impound.js',
+    'src/game/jumpRamp.js',
+    'src/game/market.js',
+    'src/game/mechanicVan.js',
+    'src/game/mileRun.js',
+    'src/game/photoWall.js',
+    'src/game/pickups.js',
+    'src/game/plume.js',
+    'src/game/police.js',
+    'src/game/progress.js',
+    'src/game/queue.js',
+    'src/game/skidMarks.js',
+    'src/game/slalom.js',
+    'src/game/speedCamera.js',
+    'src/game/towTruck.js',
+    'src/game/traffic.js',
+    'src/game/trophyWall.js',
+    'src/game/walkers.js',
+    'src/game/weather.js',
+    'src/game/wind.js',
+    'src/ui/calendar.js',
+    'src/ui/chatter.js',
+    'src/ui/coDriver.js',
+    'src/ui/daybook.js',
+    'src/ui/decalBay.js',
+    'src/ui/driverCard.js',
+    'src/ui/dyno.js',
+    'src/ui/fleetBoard.js',
+    'src/ui/fuelCard.js',
+    'src/ui/glass.js',
+    'src/ui/ledger.js',
+    'src/ui/mapScreen.js',
+    'src/ui/minimap.js',
+    'src/ui/mirror.js',
+    'src/ui/nightMarket.js',
+    'src/ui/panels.js',
+    'src/ui/photo.js',
+    'src/ui/photoAlbum.js',
+    'src/ui/practiceTree.js',
+    'src/ui/raceBuilder.js',
+    'src/ui/scanner.js',
+    'src/ui/setupCard.js',
+    'src/ui/timeSlips.js',
+    'src/ui/trophyCase.js',
+    'vendor/symbols.js',
+    'vendor/LUCIDE-LICENSE.md',
+    'vendor/three/THREE-LICENSE.md',
+    'vendor/three/three.core.min.js',
+    'vendor/three/three.module.min.js'
+  ];
+
+  const FOLDER = 'buzz-motor-sport';
+
+  // A zip needs a day and a night on every entry: the game is stamped the first
+  // of January 1980, which is what an archive with no date reads as.
+  const DOS_DATE = 33;
+  const DOS_TIME = 0;
+
+  const button = document.getElementById('save');
+  const status = document.getElementById('status');
+  const list = document.getElementById('list');
+  const encoder = new TextEncoder();
+
+  function row(name, size) {
+    const li = document.createElement('li');
+    const left = document.createElement('b');
+    left.textContent = name;
+    const right = document.createElement('span');
+    right.textContent = size;
+    li.append(left, right);
+    list.appendChild(li);
+  }
+
+  function kb(bytes) {
+    return bytes < 1024 ? bytes + ' B' : (bytes / 1024).toFixed(1) + ' KB';
+  }
+
+  // The zip carries no compression, so each file is its own checksum and no
+  // packing has to be undone to read it.
+  const TABLE = (function () {
+    const table = new Uint32Array(256);
+    for (let i = 0; i < 256; i += 1) {
+      let c = i;
+      for (let k = 0; k < 8; k += 1) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+      table[i] = c >>> 0;
+    }
+    return table;
+  })();
+
+  function crc32(bytes) {
+    let crc = 0xffffffff;
+    for (let i = 0; i < bytes.length; i += 1) {
+      crc = TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+
+  /// One zip out of the files, each stored as it is: a header, then the bytes,
+  /// then a directory of every one of them, then the end of the archive.
+  function zip(files) {
+    const chunks = [];
+    const directory = [];
+    let offset = 0;
+
+    for (const file of files) {
+      const name = encoder.encode(file.path);
+      const crc = crc32(file.bytes);
+      const size = file.bytes.length;
+
+      const header = new Uint8Array(30 + name.length);
+      const head = new DataView(header.buffer);
+      head.setUint32(0, 0x04034b50, true);
+      head.setUint16(4, 20, true);
+      head.setUint16(6, 0x0800, true);
+      head.setUint16(8, 0, true);
+      head.setUint16(10, DOS_TIME, true);
+      head.setUint16(12, DOS_DATE, true);
+      head.setUint32(14, crc, true);
+      head.setUint32(18, size, true);
+      head.setUint32(22, size, true);
+      head.setUint16(26, name.length, true);
+      head.setUint16(28, 0, true);
+      header.set(name, 30);
+
+      chunks.push(header, file.bytes);
+
+      const entry = new Uint8Array(46 + name.length);
+      const line = new DataView(entry.buffer);
+      line.setUint32(0, 0x02014b50, true);
+      line.setUint16(4, 20, true);
+      line.setUint16(6, 20, true);
+      line.setUint16(8, 0x0800, true);
+      line.setUint16(10, 0, true);
+      line.setUint16(12, DOS_TIME, true);
+      line.setUint16(14, DOS_DATE, true);
+      line.setUint32(16, crc, true);
+      line.setUint32(20, size, true);
+      line.setUint32(24, size, true);
+      line.setUint16(28, name.length, true);
+      line.setUint16(30, 0, true);
+      line.setUint16(32, 0, true);
+      line.setUint16(34, 0, true);
+      line.setUint16(36, 0, true);
+      line.setUint32(38, 0, true);
+      line.setUint32(42, offset, true);
+      entry.set(name, 46);
+      directory.push(entry);
+
+      offset += header.length + size;
+    }
+
+    let held = 0;
+    for (const entry of directory) held += entry.length;
+
+    const end = new Uint8Array(22);
+    const tail = new DataView(end.buffer);
+    tail.setUint32(0, 0x06054b50, true);
+    tail.setUint16(4, 0, true);
+    tail.setUint16(6, 0, true);
+    tail.setUint16(8, files.length, true);
+    tail.setUint16(10, files.length, true);
+    tail.setUint32(12, held, true);
+    tail.setUint32(16, offset, true);
+    tail.setUint16(20, 0, true);
+
+    return new Blob([...chunks, ...directory, end], { type: 'application/zip' });
+  }
+
+  function fail(message) {
+    status.className = 'note err';
+    status.textContent = message;
+    button.className = 'btn';
+    button.disabled = false;
+    button.textContent = 'Try it again';
+  }
+
+  async function build() {
+    button.disabled = true;
+    button.className = 'btn busy';
+    button.textContent = 'Collecting the files…';
+    status.className = 'note';
+    status.textContent = 'Reading the files…';
+    list.textContent = '';
+
+    try {
+      const files = [];
+
+      for (const path of FILES) {
+        const response = await fetch(path, { cache: 'no-store' });
+        if (!response.ok) throw new Error(path + ' — HTTP ' + response.status);
+
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        files.push({ path: FOLDER + '/' + path, bytes });
+        row(path, kb(bytes.length));
+      }
+
+      const blob = zip(files);
+      const url = URL.createObjectURL(blob);
+
+      button.className = 'btn';
+      button.disabled = false;
+      button.textContent = 'Download ' + FOLDER + '.zip';
+      button.onclick = function () {
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = FOLDER + '.zip';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      };
+
+      status.textContent = files.length + ' files · ' + kb(blob.size)
+        + ' zipped · ready to download';
+    } catch (err) {
+      fail(String(err && err.message ? err.message : err));
+    }
+  }
+
+  button.onclick = build;
+  build();
+})();
+</script>
+</body>
+</html>
