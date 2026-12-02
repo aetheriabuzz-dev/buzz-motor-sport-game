@@ -1,0 +1,41 @@
+name: Publish the game to GitHub Pages
+
+# The game is plain files with no build step, so publishing it is just copying
+# the ones that make up the game onto a gh-pages branch, which Pages serves.
+# Pushing that branch needs no admin rights on the repository, unlike the
+# upload-pages-artifact route, whose "enable Pages" step cannot run here.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Collect the game
+        run: |
+          mkdir -p _site
+          cp index.html game.json pack.html _site/
+          cp -r src styles assets vendor _site/
+
+      - name: Publish to the gh-pages branch
+        run: |
+          cd _site
+          git init -b gh-pages
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'Publish the game'
+          git push --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages
