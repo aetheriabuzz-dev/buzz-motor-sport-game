@@ -1,0 +1,28 @@
+name: Check the game's syntax
+
+# The game is plain ES modules with no build step, so nothing compiles them before
+# a browser parses the whole import graph — and one file that cannot be parsed makes
+# the entire game a blank page, with no message on it. This parses every module
+# with node, which reads the syntax alone and never resolves an import, so a
+# duplicate name or an unbalanced brace is caught here rather than in the browser.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Parse every module
+        run: |
+          fail=0
+          for file in $(find src -name '*.js' | sort); do
+            node --check "$file" || fail=1
+          done
+          exit $fail

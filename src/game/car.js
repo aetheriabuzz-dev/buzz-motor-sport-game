@@ -472,11 +472,11 @@ export class Car {
 
     // A tank of 100 octane in it gives a little more top end down the stretch
     // and more pull off the line, for the pass it is filled for.
-    const race = this.raceFuel ? 1 : 0;
+    const octane = this.raceFuel ? 1 : 0;
     const top = this.stats.topSpeed * (this.boosting ? 1.22 : 1) * this.windPush
-      * (1 + 0.03 * race);
+      * (1 + 0.03 * octane);
     const power = this.stats.accel * (this.boosting ? 1.9 : 1)
-      * (1 + 0.18 * race);
+      * (1 + 0.18 * octane);
 
     // Cold rubber spins up where warm rubber grips: the bite the tyres have off
     // the line is what the strip puts under it at the green.
