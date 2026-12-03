@@ -8,6 +8,11 @@ install.
 
 ## Play it on the web
 
+**Play now, no sign-in, on any computer:**
+<https://raw.githack.com/aetheriabuzz-dev/buzz-motor-sport-game/main/index.html> —
+tap **Open the page** on the one page that comes first, and the game loads from the
+public repository exactly as it stands on `main`.
+
 - **GitHub Pages:** <https://aetheriabuzz-dev.github.io/buzz-motor-sport-game/> — served
   from the `gh-pages` branch, which `.github/workflows/pages.yml` rewrites on every push to
   `main`. Pages has to be switched on once for the repository: **Settings → Pages →
