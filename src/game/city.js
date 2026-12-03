@@ -549,16 +549,23 @@ export function buildCity(scene) {
   scene.add(poles);
   scene.add(bulbs);
 
-  // The start gate of every route, so each event has a place in the city.
+  // The start gate of every route, so each event has a place in the city. It
+  // stands a street down the road from the line rather than over it, so a car on
+  // the line is not inside the ring with the tube sweeping across the camera.
   for (const route of Object.values(ROUTES)) {
     const start = route.points[0];
     const next = route.points[1];
     const heading = Math.atan2(next[0] - start[0], next[1] - start[1]);
+    const along = 26;
     const gate = new THREE.Mesh(
       new THREE.TorusGeometry(8, 0.42, 8, 26),
       new THREE.MeshBasicMaterial({ color: 0xffc23d, transparent: true, opacity: 0.75 })
     );
-    gate.position.set(start[0], 8, start[1]);
+    gate.position.set(
+      start[0] + Math.sin(heading) * along,
+      8,
+      start[1] + Math.cos(heading) * along
+    );
     gate.rotation.y = heading;
     scene.add(gate);
   }
