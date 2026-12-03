@@ -6,7 +6,7 @@
 // a drift instead of a spin.
 
 import * as THREE from 'three';
-import { buildCar, createGlowMesh, applyKit, applyDecals } from './carModel.js';
+import { buildCar, createGlowMesh, applyKit, applyDecals, applySponsor, applyLivery } from './carModel.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
@@ -68,6 +68,10 @@ const WHEELIE_BAR = 0.15;
 const WHEELIE_SLAM = 0.92;
 const SLAM_TIME = 0.55;
 
+// How far the front end comes up on the hydraulics pumped in a box at the drift
+// lot, where a car is stood still of a night.
+const HOP_PITCH = 0.26;
+
 export class Car {
   constructor({
     style,
@@ -80,9 +84,10 @@ export class Car {
     glow = null,
     kit = null,
     decals = null,
+    livery = null,
     surface = { grip: 1, brake: 1, lights: false, wet: 0 }
   }) {
-    const model = buildCar({ style, color, accent, siren, glow, kit, decals });
+    const model = buildCar({ style, color, accent, siren, glow, kit, decals, livery });
     this.group = model.group;
     this.body = model.body;
     this.wheels = model.wheels;
@@ -109,11 +114,17 @@ export class Car {
     this.wheelieTime = 0;
     this.wheelieCool = 0;
     this.wheelieHigh = 0;
+
+    // How far the front end is up on the hydraulics, pumped where the car is
+    // stood in the box at the drift lot: it comes up off the road on every pump
+    // and settles back down as they are let off.
+    this.hop = 0;
     this.slam = 0;
 
-    // How warm the tyres are from being worked, and how long the car has been
-    // parked for.
+    // How warm the tyres are from being worked, how hot the motor is for it, and
+    // how long the car has been parked for.
     this.tyresHeat = 0;
+    this.engineHeat = 0;
     this.parked = 0;
 
     // The bite the tyres have off the line: a cold set spins up, a warm one
@@ -125,6 +136,8 @@ export class Car {
     this.dents = model.dents;
     this.kit = model.kit;
     this.decals = model.decals;
+    this.sponsor = model.sponsor;
+    this.livery = model.livery;
 
     // What the car is driving on, shared with every other car and moved by the
     // weather: a wet road takes grip and brakes away from all of them.
@@ -219,6 +232,12 @@ export class Car {
 
     this.applyFinish();
     this.setGlow(typeof glow === 'number' ? glow : null);
+
+    // The livery's second colour is mixed off the trim, so it is mixed again
+    // when the car is painted again in the paint bay.
+    if (typeof accent === 'number' && this.livery) {
+      applyLivery(this.livery, this.livery.livery ?? {}, accent);
+    }
   }
 
   /// The body kit on the car: the panels the paint bay bolted on, shown or
@@ -244,6 +263,24 @@ export class Car {
     applyDecals(this.decals, decals ?? {});
   }
 
+  /// The livery on the car: the second colour across the body, the stripe down
+  /// the doors and the racing number on them, painted on where it stands.
+  setLivery(livery) {
+    applyLivery(this.livery, livery ?? {});
+  }
+
+  /// The sticker of the firm that sponsors the car, on each of its doors, or the
+  /// doors cleaned off again when there is no firm on it.
+  setSponsor(sponsor) {
+    applySponsor(this.sponsor, sponsor ?? null);
+  }
+
+  /// The front end is up on the hydraulics pumped where the car is stood in the
+  /// box at the drift lot, and comes back down as they are let off.
+  setHop(level) {
+    this.hop = clamp(level, 0, 1);
+  }
+
   /// The tank, from empty to full, and a set of tyres, from worn out to fresh:
   /// both are put on at the pumps on the strip.
   setFuel(level) {
@@ -252,6 +289,14 @@ export class Car {
 
   setTyres(level) {
     this.tyres = clamp(level, 0, 1);
+  }
+
+  /// A night in a room at the motel off the strip: the motor and the rear set
+  /// are left cold, so the car goes back out cooler than it came in.
+  rest() {
+    this.engineHeat = 0;
+    this.tyresHeat = 0;
+    this.parked = 0;
   }
 
   /// The jerry can in the boot: 'none', a 'full' one, or an 'empty' one that
@@ -328,8 +373,10 @@ export class Car {
     this.wheelie = 0;
     this.wheelieTime = 0;
     this.wheelieHigh = 0;
+    this.hop = 0;
     this.slam = 0;
     this.tyresHeat = 0;
+    this.engineHeat = 0;
     this.parked = 0;
     this.traction = 1;
     this.speed = 0;
@@ -481,9 +528,11 @@ export class Car {
 
     if (sliding || hammering || launching) {
       this.tyresHeat = Math.min(1, this.tyresHeat + dt * 0.18);
+      this.engineHeat = Math.min(1, this.engineHeat + dt * 0.12);
       this.parked = 0;
     } else if (this.parked > 3) {
       this.tyresHeat = Math.max(0, this.tyresHeat - dt * 0.06);
+      this.engineHeat = Math.max(0, this.engineHeat - dt * 0.05);
     }
 
     // A cold set of tyres spins up off the line and bites again as its rubber
@@ -507,9 +556,10 @@ export class Car {
     const wet = this.surface.wet ?? 0;
     const slicks = (this.stats.slickGrip ?? 0) * (1 - wet * 0.9);
 
-    // A set of tyres goes off as it is slid, and a worn set bites less.
+    // A set of tyres goes off as it is slid, and a worn set bites less. A
+    // transbrake holds the car on the green and puts more of it off at a time.
     if (speedAbs > 6 && (handbrake || Math.abs(sideSpeed) > 4)) {
-      this.tyres = Math.max(0, this.tyres - dt * WEAR);
+      this.tyres = Math.max(0, this.tyres - dt * WEAR * (this.stats.tyreWear ?? 1));
     }
 
     // Warm rubber grips harder than cold: a couple of laps' worth of sliding
@@ -665,7 +715,19 @@ export class Car {
     const speedAbs = Math.abs(this.speed);
 
     const lights = !!this.surface.lights;
-    for (const beam of this.beams) beam.visible = lights;
+
+    // In the fog the headlights only reach a little past the nose: the pool of
+    // light is cut back to about the length of the car ahead of it, and dimmed
+    // with it, so the road is driven one street at a time.
+    const mist = Math.max(0, Math.min(1, this.surface.mist ?? 0));
+    const reach = 1 - mist * 0.45;
+
+    for (const beam of this.beams) {
+      beam.visible = lights;
+      beam.scale.y = reach;
+      beam.position.z = (beam.userData.baseZ ?? beam.position.z) + 3.5 * (reach - 1);
+      beam.material.opacity = 0.1 * (1 - mist * 0.5);
+    }
 
     this.spin -= (this.speed / 0.38) * dt;
     for (const wheel of this.wheels) {
@@ -734,9 +796,11 @@ export class Car {
   /// Where the car sits on its wheels: turned about the back axle by however
   /// much of a wheelie it is in, so the shell and the front wheels come up off
   /// the road together and the back wheels stay on it. A wheelie bar on the back
-  /// holds the nose down, so the front wheels come up lower off the line.
+  /// holds the nose down, so the front wheels come up lower off the line, and the
+  /// hydraulics pumped in a box at the drift lot lift it as well.
   applyTilt() {
-    const angle = this.wheelie * WHEELIE_PITCH * this.wheelieLift;
+    const angle = this.wheelie * WHEELIE_PITCH * this.wheelieLift
+      + this.hop * HOP_PITCH;
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
 

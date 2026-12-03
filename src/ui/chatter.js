@@ -78,6 +78,22 @@ const LINES = {
     { who: 'Rico', text: 'He weighed that car and sent it home. No run for a car over the class.' },
     { who: 'Ash', text: 'Cage, weight and the set — all on the card. Read it before the green.' },
     { who: 'Kadeem', text: 'Not tonight. Take the weight out of it and the strip is yours.' }
+  ],
+  last: [
+    { who: 'DJ', text: 'Last run of the night coming down to the line. Watch the tower for the bulb.' },
+    { who: 'Tray', text: 'Last one tonight! Get it down the strip before they shut the place on us.' },
+    { who: 'Slim', text: 'Last pass of the night. One more off the line and the strip is done.' },
+    { who: 'Rico', text: 'Last run is yours. Make it worth the drive, because there is nothing after it.' },
+    { who: 'Ash', text: 'That is the last one of the night. The tower bulb waits for it to come through.' },
+    { who: 'Kadeem', text: 'Last pass. Come through the line and the strip is closed until tomorrow night.' }
+  ],
+  grudge: [
+    { who: 'DJ', text: 'Grudge night on the strip, and somebody has called a man out for money. One run and it is settled.' },
+    { who: 'Tray', text: 'You called him out! He is lining up, and he is not going to be nice about it.' },
+    { who: 'Slim', text: 'Called out from the board and put on the line. Low and slow, and take his money.' },
+    { who: 'Rico', text: 'Money on the line at the strip. Somebody is going home lighter tonight.' },
+    { who: 'Ash', text: 'A grudge is one run and no second chance. Clean off the green and it is yours.' },
+    { who: 'Kadeem', text: 'He took the call. Now take his stake down the quarter mile.' }
   ]
 };
 
@@ -104,7 +120,7 @@ export class Chatter {
   }
 
   /// Something worth talking about: 'record', 'bust', 'chase', 'series', 'bag',
-  /// 'camera', 'strip', 'marshal', 'tech'.
+  /// 'camera', 'strip', 'marshal', 'tech', 'last', 'grudge'.
   announce(kind) {
     const bank = LINES[kind];
     if (!bank || bank.length === 0) return;

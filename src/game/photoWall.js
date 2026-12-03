@@ -1,9 +1,9 @@
 // The wall of the shop.
 //
-// The newest shot out of the album is printed large on a lit board beside the
-// roller door, with the car it was of under it, so the wall is seen from the
-// forecourt on the way in. An album with nothing in it says so where the shot
-// would hang.
+// The shot pinned in the album is printed large on a lit board beside the roller
+// door, with the car it was of under it, so the wall is seen from the forecourt
+// on the way in. Until a shot is pinned the newest one hangs there, and an album
+// with nothing in it says so where the shot would hang.
 
 import * as THREE from 'three';
 import { SHOP } from './city.js';
@@ -50,10 +50,11 @@ export class PhotoWall {
     this.scene.add(lamp);
   }
 
-  /// The wall hangs the newest shot in the album, or says there is not one.
+  /// The wall hangs the shot pinned in the album, or the newest one where
+  /// nothing is pinned, or says there is not one.
   refresh() {
     const shots = progress.albumShots();
-    const shot = shots.length > 0 ? shots[0] : null;
+    const shot = progress.albumPin() ?? (shots.length > 0 ? shots[0] : null);
     const id = shot ? shot.id : null;
 
     if (id === this.shown) return;

@@ -26,7 +26,25 @@ export const UPGRADES = [
   { key: 'bar', name: 'Wheelie bar', detail: 'Nose down off the line', baseCost: 1500 },
   // A roll cage ties the car down harder: it turns and launches better, and it
   // comes out heavier on the scales before a run.
-  { key: 'cage', name: 'Roll cage', detail: 'Ties the car down, heavier', baseCost: 2200 }
+  { key: 'cage', name: 'Roll cage', detail: 'Ties the car down, heavier', baseCost: 2200 },
+  // A transbrake holds the car on the green harder, so it leaves the line
+  // harder, at a cost of a little of the top end and more wear on the rear set.
+  { key: 'transbrake', name: 'Transbrake', detail: 'Harder launch, less top end', baseCost: 2900 },
+  // A delay box holds the car on the green a set moment, so a dial-in run is held
+  // closer to its number at a cost of a slower reaction off the tree.
+  { key: 'delay', name: 'Delay box', detail: 'Held off the green, slower reaction', baseCost: 3100 },
+  // A scattershield holds the clutch in: a hard launch off the line is less
+  // likely to let go and the car takes it harder, at a cost of weight on the
+  // scales.
+  { key: 'shield', name: 'Scattershield', detail: 'Holds the clutch in, heavier', baseCost: 3400 },
+  // A line lock holds the front brakes on in the water box, so a burnout spins
+  // the rear set alone and warms it quicker off the line, at a cost of weight on
+  // the scales and a little of the rubber on every pass.
+  { key: 'lock', name: 'Line lock', detail: 'Holds the fronts in the box, heavier', baseCost: 2100 },
+  // A rev limiter holds the chip at the two-step, so a hard launch does not
+  // boil the rear set and the car comes off the green cleaner, at a cost of a
+  // little of the top end.
+  { key: 'limiter', name: 'Rev limiter', detail: 'Holds the chip, less top end', baseCost: 2300 }
 ];
 
 // The paint bay: a body colour, a stripe colour and an underglow, each one a
@@ -255,7 +273,8 @@ export const CHAPTERS = [
 
 const emptyLevels = () => ({
   engine: 0, turbo: 0, tires: 0, brakes: 0, nitro: 0,
-  super: 0, slicks: 0, gears: 0, tank: 0, bar: 0, cage: 0
+  super: 0, slicks: 0, gears: 0, tank: 0, bar: 0, cage: 0, transbrake: 0,
+  delay: 0, shield: 0, lock: 0, limiter: 0
 });
 
 export function freshProgress() {
@@ -267,38 +286,87 @@ export function freshProgress() {
     damage: {},
     impound: {},
     impoundDays: {},
+    // What came out of the lock-up at the yard, and the nights it is still
+    // shut for after a car came out of it.
+    barns: [],
+    lockShut: 0,
     engines: {},
     kits: {},
     trims: {},
     decals: {},
+    sponsors: {},
     miles: {},
     beaten: {},
+    // The club of the strip's regulars, and the cruises run with them.
+    club: { cruises: 0, laps: 0, rows: {} },
     series: null,
     spares: {},
     pressures: {},
     ballasts: {},
     corners: {},
     setupAt: 0,
+    // The shift light beside the speed, on unless it has been put off, and the
+    // rev counter under it, on unless it has been put off too.
+    shiftLight: true,
+    revCounter: true,
     oneSetWeek: -1,
     oneSetDone: true,
     oneSetRuns: 0,
     sealedWeek: -1,
     sealedDone: true,
+    // The week the drive-in ran its late showing: one a week, and the screen goes
+    // dark for good once the second feature is over.
+    lateWeek: -1,
+    // The night the diner's counter shut after an order was spilled on the road.
+    plateNight: -1,
     driftBest: 0,
     burnoutBest: 0,
     jumpBest: 0,
     slalomBest: 0,
     sixtyBest: 0,
+    sixtyCar: null,
+    sixtyAt: 0,
+    nightKey: -1,
+    nightRuns: 0,
+    nightBest: null,
+    // The night the crew were last called up on each channel of the CB radio, or
+    // where they have never been called up on it.
+    radioNights: [null, null, null],
+    // Every call made on the CB radio, newest first, with the channel, the car
+    // that answered and what was said on it.
+    callLog: [],
     week: 0,
     weekDone: CALENDAR.map(() => false),
     daybook: {},
     ladder: 0,
+    // The grudge ladder: every rung taken off it, written in the record book,
+    // and the night the whole of it was cleared.
+    grudgeLog: [],
+    grudgeCleared: 0,
+    grudgeClearedWeek: 0,
     ledger: {},
     chapter: 0,
     wins: 0,
     races: 0,
+    lastWin: null,
     worstWreck: 0,
     started: false
+  };
+}
+
+/// The win up on the board over Crenshaw, cleaned down to what it reads: the
+/// race it was, the clock it ran and the car that ran it. A win with no clock
+/// on it is no win at all, so it is left empty rather than written blank.
+function cleanWin(value) {
+  if (!value || typeof value !== 'object') return null;
+
+  const time = Math.max(0, Number(value.time) || 0);
+  if (time <= 0) return null;
+
+  return {
+    track: typeof value.track === 'string' && value.track ? value.track : 'The city',
+    time,
+    car: typeof value.car === 'string' ? value.car : ''
   };
 }
 
@@ -306,7 +374,7 @@ function merge(saved) {
   const base = freshProgress();
   const state = { ...base, ...saved };
   state.cars = { ...base.cars, ...(saved && saved.cars ? saved.cars : {}) };
-  for (const car of CARS) {
+  for (const car of [...CARS, ...BARNS, ...SWAP_CARS]) {
     if (state.cars[car.id]) state.cars[car.id] = { ...emptyLevels(), ...state.cars[car.id] };
   }
   state.paint = state.paint && typeof state.paint === 'object' ? { ...state.paint } : {};
@@ -329,6 +397,13 @@ function merge(saved) {
   for (const key of Object.keys(state.decals)) {
     if (!state.cars[key] || typeof state.decals[key] !== 'object') delete state.decals[key];
   }
+  state.sponsors = state.sponsors && typeof state.sponsors === 'object'
+    && !Array.isArray(state.sponsors) ? { ...state.sponsors } : {};
+  for (const key of Object.keys(state.sponsors)) {
+    if (!state.cars[key] || !SPONSORS.some((firm) => firm.key === state.sponsors[key])) {
+      delete state.sponsors[key];
+    }
+  }
   for (const key of Object.keys(state.impound)) {
     if (!state.cars[key]) delete state.impound[key];
   }
@@ -342,10 +417,18 @@ function merge(saved) {
     if (free) state.active = free;
   }
   if (!state.cars[state.active]) state.active = 'coupe';
+  // What came out of the lock-up is kept with the career, and a car the shop
+  // does not have in it is not one that came out.
+  state.barns = Array.isArray(state.barns)
+    ? state.barns.filter((id, index, all) => state.cars[id] && barnCar(id)
+      && all.indexOf(id) === index)
+    : [];
+  state.lockShut = Math.max(0, Math.round(Number(state.lockShut) || 0));
   state.chapter = Math.max(0, Math.min(CHAPTERS.length, Number(state.chapter) || 0));
   state.races = Math.max(0, Number(state.races) || 0);
   state.worstWreck = Math.max(0, Math.min(1, Number(state.worstWreck) || 0));
   state.beaten = state.beaten && typeof state.beaten === 'object' ? { ...state.beaten } : {};
+  state.lastWin = cleanWin(state.lastWin);
   state.spares = state.spares && typeof state.spares === 'object' ? { ...state.spares } : {};
   state.pressures = state.pressures && typeof state.pressures === 'object'
     && !Array.isArray(state.pressures) ? { ...state.pressures } : {};
@@ -372,11 +455,18 @@ function merge(saved) {
   state.oneSetRuns = Math.max(0, Number(state.oneSetRuns) || 0);
   state.sealedWeek = Number(state.sealedWeek) || -1;
   state.sealedDone = !!state.sealedDone;
+  state.lateWeek = Number(state.lateWeek) || -1;
+  state.plateNight = Number(state.plateNight) || -1;
   state.driftBest = Number(state.driftBest) || 0;
   state.burnoutBest = Number(state.burnoutBest) || 0;
   state.jumpBest = Number(state.jumpBest) || 0;
   state.slalomBest = Number(state.slalomBest) || 0;
   state.sixtyBest = Number(state.sixtyBest) || 0;
+  state.sixtyAt = Number(state.sixtyAt) || 0;
+  state.nightKey = Number(state.nightKey) || -1;
+  state.nightRuns = Math.max(0, Number(state.nightRuns) || 0);
+  state.radioNights = radioNights(state);
+  state.callLog = callLog(state).calls;
   state.week = Number(state.week) || 0;
   if (!Array.isArray(state.weekDone) || state.weekDone.length !== CALENDAR.length) {
     state.weekDone = CALENDAR.map(() => false);
@@ -384,6 +474,14 @@ function merge(saved) {
   state.daybook = state.daybook && typeof state.daybook === 'object'
     && !Array.isArray(state.daybook) ? { ...state.daybook } : {};
   state.ladder = Math.max(0, Math.min(LADDER.length, Number(state.ladder) || 0));
+  state.grudgeRung = Math.max(0, Math.round(Number(state.grudgeRung) || 0));
+  state.grudgeCleared = Math.max(0, Math.round(Number(state.grudgeCleared) || 0));
+  state.grudgeClearedWeek = Math.max(0, Math.round(Number(state.grudgeClearedWeek) || 0));
+  if (!Array.isArray(state.grudgeLog)) state.grudgeLog = [];
+  if (!Array.isArray(state.crewLog)) state.crewLog = [];
+  state.crewRides = state.crewRides && typeof state.crewRides === 'object'
+    && !Array.isArray(state.crewRides) ? { ...state.crewRides } : {};
+  state.club = cleanClub(state.club);
   state.custom = cleanCustom(state.custom);
   state.customLast = state.customLast ? cleanCustom(state.customLast) : null;
   state.miles = state.miles && typeof state.miles === 'object' ? { ...state.miles } : {};
@@ -420,6 +518,36 @@ export function saveProgress(state) {
   } catch (error) {
     // Private browsing refuses storage; the run still plays, it just forgets.
   }
+}
+
+// ---- the shift light ------------------------------------------------------
+//
+// A small amber light beside the speed on the HUD: it comes on at the revs the
+// car should be let off at, and it can be put off and is kept with the career,
+// so a player who does not want it is not shown it the next time they drive.
+
+/// Whether the shift light on the HUD is on, unless it has been put off.
+export function shiftLightOn(state) {
+  return state.shiftLight !== false;
+}
+
+/// The shift light is put on or off, and the choice is kept with the career.
+export function setShiftLight(state, on) {
+  state.shiftLight = !!on;
+  saveProgress(state);
+  return state.shiftLight;
+}
+
+/// Whether the rev counter beside the speed is on, unless it has been put off.
+export function revCounterOn(state) {
+  return state.revCounter !== false;
+}
+
+/// The rev counter is put on or off, and the choice is kept with the career.
+export function setRevCounter(state, on) {
+  state.revCounter = !!on;
+  saveProgress(state);
+  return state.revCounter;
 }
 
 let cached = null;
@@ -492,11 +620,23 @@ export function garageCars(state) {
     if (state.cars[id]) cars.push(slipCar(id));
   }
 
+  // An old car out of the lock-up is only in the shop once it has come out.
+  for (const barn of BARNS) {
+    if (state.cars[barn.id]) cars.push(barn);
+  }
+
+  // A car bought off the rows at the swap meet is likewise only in the garage
+  // once its owner has been paid for it.
+  for (const car of SWAP_CARS) {
+    if (state.cars[car.id]) cars.push(car);
+  }
+
   return cars;
 }
 
 export function getCar(id) {
-  return CARS.find((car) => car.id === id) ?? slipCar(id) ?? CARS[0];
+  return CARS.find((car) => car.id === id) ?? barnCar(id) ?? slipCar(id)
+    ?? swapCar(id) ?? CARS[0];
 }
 
 export function activeCar(state) {
@@ -662,6 +802,29 @@ export function carStats(state, id) {
   // launches better and comes out heavier on the scales for them.
   const cage = levels.cage ?? 0;
 
+  // The transbrake in it: each level holds the car on the green harder, so it
+  // leaves the line harder at a cost of a little of the top end and a little
+  // more wear on the rear set off every pass.
+  const transbrake = levels.transbrake ?? 0;
+
+  // The delay box in it: each level holds the car on the green a set moment, so
+  // a run in the dial-in class is held closer to its number at a cost of a slower
+  // reaction off the tree.
+  const delayBox = levels.delay ?? 0;
+
+  // The scattershield round the clutch: each level holds it in harder, so a hard
+  // launch off the line takes harder and is less likely to let go.
+  const shield = levels.shield ?? 0;
+
+  // The line lock in it: each level holds the front brakes on in the water box,
+  // so the burnout spins the rear set alone and the rubber goes off a little
+  // faster on every pass for it.
+  const lock = levels.lock ?? 0;
+
+  // The rev limiter in it: each level holds the chip at the two-step, so a hard
+  // launch does not boil the rear set, and it takes a little of the top end away.
+  const limiter = levels.limiter ?? 0;
+
   // The body kit on it: the lip and the skirts hold the car down, and the
   // wing and the rims give it a little more top end.
   const kit = kitNumbers(state, id);
@@ -677,6 +840,8 @@ export function carStats(state, id) {
       * (1 + 0.055 * engine)
       * (1 - 0.02 * blower)
       * (1 - 0.035 * gears)
+      * (1 - 0.012 * transbrake)
+      * (1 - 0.012 * limiter)
       * (1 - damage * 0.18)
       * (1 + kit.topSpeed)
       * (1 + 0.015 * hard - 0.02 * soft),
@@ -684,6 +849,7 @@ export function carStats(state, id) {
       * (1 + 0.085 * turbo)
       * (1 + 0.11 * blower)
       * (1 + 0.1 * gears)
+      * (1 + 0.08 * transbrake)
       * (1 + 0.05 * soft - 0.03 * hard),
     grip: car.stats.grip * (1 + 0.075 * tyres) * (1 + 0.02 * cage)
       * (1 - damage * 0.22) * (1 + kit.grip),
@@ -698,7 +864,25 @@ export function carStats(state, id) {
     tank: 1 + 0.18 * tank,
     // The wheelie bar on the back, a level at a time: each one holds the nose
     // down harder off the line.
-    wheelieBar: bar
+    wheelieBar: bar,
+    // What the rear set goes off by on every pass: a transbrake holding the car
+    // on the green wears the rubber a little more, a level at a time, and a line
+    // lock holding the fronts in the box does the same.
+    tyreWear: 1 + 0.08 * transbrake + 0.05 * lock,
+    // The moment the delay box holds the car on the green: it is taken off the
+    // clock of the run and put onto the reaction off the tree.
+    delay: 0.05 * delayBox,
+    // The scattershield round the clutch, a level at a time: a hard launch off
+    // the line takes harder with the clutch held in, and the share of a chance
+    // it lets go that is left for it.
+    shield,
+    clutch: Math.max(0.12, 1 - 0.18 * shield),
+    // The line lock on the front brakes, a level at a time: it holds the car in
+    // the water box, so the rear set is spun on its own there.
+    lock,
+    // The rev limiter, a level at a time: it holds the chip at the two-step, so
+    // the rear set is not boiled off the line.
+    limiter
   };
 }
 
@@ -715,6 +899,10 @@ export function carStats(state, id) {
 const SHELL_WEIGHT = 780;
 const DRIVER_WEIGHT = 78;
 const CAGE_WEIGHT = 34;
+// The plate round the clutch that a level of the scattershield puts on a car, and
+// the valve and lines a level of the line lock puts on it.
+const SHIELD_WEIGHT = 24;
+const LOCK_WEIGHT = 8;
 export const TRIM_STEP = 50;
 export const TRIM_MAX = 3;
 const TRIM_COST = 700;
@@ -750,17 +938,28 @@ export function trimFor(state, id) {
   return Math.max(0, Math.min(TRIM_MAX, Math.round(trim)));
 }
 
+/// What a car built to these figures comes to on the scales with nothing taken
+/// out of it, no cage bolted in and nothing in the ballast box: the shell, the
+/// driver in the seat and the figures it is built with. A car on the street is
+/// weighed with them as it stands.
+export function weighStats(stats) {
+  return SHELL_WEIGHT
+    + stats.topSpeed * 7
+    + stats.grip * 12
+    + DRIVER_WEIGHT;
+}
+
 /// What the car and the driver come to on the scales, with whatever has been
-/// taken out of the car in the garage, the cage that has been bolted in and the
+/// taken out of the car in the garage, the cage that has been bolted in, the
+/// scattershield round the clutch, the line lock on the front brakes and the
 /// weight the ballast box has put back in.
 export function carWeight(state, id) {
   const car = getCar(id);
-  const cage = levelsFor(state, id).cage ?? 0;
-  const build = SHELL_WEIGHT
-    + car.stats.topSpeed * 7
-    + car.stats.grip * 12
-    + DRIVER_WEIGHT
-    + cage * CAGE_WEIGHT
+  const levels = levelsFor(state, id);
+  const build = weighStats(car.stats)
+    + (levels.cage ?? 0) * CAGE_WEIGHT
+    + (levels.shield ?? 0) * SHIELD_WEIGHT
+    + (levels.lock ?? 0) * LOCK_WEIGHT
     + ballastFor(state, id) * BALLAST_STEP;
 
   return Math.round(build - trimFor(state, id) * TRIM_STEP);
@@ -967,6 +1166,52 @@ export function paintFor(state, id) {
   };
 }
 
+// ---- the cars the crew ride in --------------------------------------------
+//
+// Each of the two cars that ride with the player can be put in any car in the
+// shop: out on the road it wears that body, that stripe and that underglow, so the
+// crew are called out in the car they were given. The choice is kept with the
+// career, so it is still there the next time the game is opened.
+
+/// The car of the shop one of the crew rides in, or null while it has been given
+/// none and wears the paint of the car the player is driving instead. A car that
+/// has gone to the impound yard is not one it can ride in.
+export function crewRide(state, index) {
+  const ride = state.crewRides ? state.crewRides[index] : undefined;
+  if (typeof ride !== 'string') return null;
+  if (!garageCars(state).some((car) => car.id === ride)) return null;
+  if (isImpounded(state, ride)) return null;
+
+  return ride;
+}
+
+/// One of the crew is put in a car of the shop, or taken back out of one when
+/// the id is null: out on the road it wears that car rather than the player's.
+/// A car sitting in the impound yard cannot be picked. Returns whether it was
+/// kept.
+export function setCrewRide(state, index, id) {
+  if (index !== 0 && index !== 1) return false;
+
+  if (!state.crewRides || typeof state.crewRides !== 'object'
+      || Array.isArray(state.crewRides)) {
+    state.crewRides = {};
+  }
+
+  if (id === null || id === undefined) {
+    delete state.crewRides[index];
+    saveProgress(state);
+    return true;
+  }
+
+  if (!garageCars(state).some((car) => car.id === id)) return false;
+  if (isImpounded(state, id)) return false;
+
+  state.crewRides[index] = id;
+  saveProgress(state);
+  return true;
+}
+
+
 /// A paint job is charged when the colour changes; picking the one the car
 /// already wears is free.
 export function setPaint(state, key, value, price = 0) {
@@ -1126,6 +1371,263 @@ export function buyDecals(state, id, next) {
 }
 
 
+// ---- the livery -----------------------------------------------------------
+//
+// How a car is painted across its body: a second colour over the roof and the
+// shoulders or down over the sills, a stripe along the doors, and a racing
+// number on them. Each pick is kept with the car and charged once, so the
+// livery is on the car out in the city and on it in a race.
+
+export const LIVERY_SPLITS = [
+  { key: 'stock', name: 'Stock', detail: 'One colour all over', price: 0 },
+  { key: 'high', name: 'High', detail: 'The roof and the shoulders', price: 1500 },
+  { key: 'low', name: 'Low', detail: 'The sills and the doors', price: 1500 }
+];
+
+export const LIVERY_STRIPES = [
+  { key: 'none', name: 'None', detail: 'Bare doors', price: 0 },
+  { key: 'thin', name: 'Thin', detail: 'One line down the doors', price: 700 },
+  { key: 'thick', name: 'Thick', detail: 'A band down the doors', price: 1100 },
+  { key: 'scalloped', name: 'Scalloped', detail: 'A run of chevrons', price: 1600 }
+];
+
+export const LIVERY_NUMBERS = [
+  { number: '', name: 'None', price: 0 },
+  { number: '07', name: '07', price: 350 },
+  { number: '13', name: '13', price: 400 },
+  { number: '24', name: '24', price: 450 },
+  { number: '45', name: '45', price: 500 },
+  { number: '77', name: '77', price: 600 }
+];
+
+/// What the car wears now: the split across the body, the stripe down the
+/// doors and the number on them.
+export function liveryFor(state, id) {
+  const saved = (state.livery && state.livery[id]) || {};
+
+  return {
+    split: LIVERY_SPLITS.some((split) => split.key === saved.split) ? saved.split : 'stock',
+    stripe: LIVERY_STRIPES.some((stripe) => stripe.key === saved.stripe)
+      ? saved.stripe
+      : 'none',
+    number: LIVERY_NUMBERS.some((entry) => entry.number === saved.number)
+      ? saved.number
+      : ''
+  };
+}
+
+/// What a draft livery would cost: every pick that is not already on the car
+/// is charged at what it asks, and picking again what is already worn is free.
+export function liveryCost(state, id, next) {
+  const now = liveryFor(state, id);
+  let cost = 0;
+
+  if (next.split !== undefined && next.split !== now.split) {
+    const split = LIVERY_SPLITS.find((entry) => entry.key === next.split);
+    cost += split ? split.price : 0;
+  }
+
+  if (next.stripe !== undefined && next.stripe !== now.stripe) {
+    const stripe = LIVERY_STRIPES.find((entry) => entry.key === next.stripe);
+    cost += stripe ? stripe.price : 0;
+  }
+
+  if (next.number !== undefined && next.number !== now.number) {
+    const number = LIVERY_NUMBERS.find((entry) => entry.number === next.number);
+    cost += number ? number.price : 0;
+  }
+
+  return cost;
+}
+
+/// The livery is painted on the car. Returns whether the money was there.
+export function buyLivery(state, id, next) {
+  const cost = liveryCost(state, id, next);
+  if (state.cash < cost) return false;
+
+  if (cost > 0) {
+    state.cash -= cost;
+    recordMoney(state, 'livery', cost);
+  }
+
+  if (!state.livery) state.livery = {};
+  state.livery[id] = liveryFor(state, id);
+
+  const pick = state.livery[id];
+  if (next.split !== undefined) {
+    pick.split = LIVERY_SPLITS.some((entry) => entry.key === next.split) ? next.split : 'stock';
+  }
+  if (next.stripe !== undefined) {
+    pick.stripe = LIVERY_STRIPES.some((entry) => entry.key === next.stripe)
+      ? next.stripe
+      : 'none';
+  }
+  if (next.number !== undefined) {
+    pick.number = LIVERY_NUMBERS.some((entry) => entry.number === next.number)
+      ? next.number
+      : '';
+  }
+
+  saveProgress(state);
+  return true;
+}
+
+
+// ---- the sponsor on the doors ---------------------------------------------
+//
+// Three firms put their sticker on the doors of a car for a price, each paying a
+// small purse every race won and a bigger one for a strip win. The firm is kept
+// with the car, so the sticker is seen on it in the city and in a race.
+
+export const SPONSORS = [
+  {
+    key: 'fuel',
+    name: 'Roughneck Fuel',
+    price: 2200,
+    race: 150,
+    strip: 600,
+    color: 0xffc23d
+  },
+  {
+    key: 'tyre',
+    name: 'Crenshaw Tyre',
+    price: 3000,
+    race: 220,
+    strip: 800,
+    color: 0x58e0ff
+  },
+  {
+    key: 'detail',
+    name: 'Slauson Detail',
+    price: 3800,
+    race: 300,
+    strip: 1000,
+    color: 0xff8a3d
+  }
+];
+
+/// The firm whose sticker is on the doors of a car, or null when there is none.
+export function sponsorFor(state, id) {
+  const key = state.sponsors ? state.sponsors[id] : null;
+  return SPONSORS.find((firm) => firm.key === key) ?? null;
+}
+
+/// What a firm's sticker comes to on the doors: the one the car already wears
+/// is free, and any other is charged at what the firm asks.
+export function sponsorCost(state, id, key) {
+  const now = sponsorFor(state, id);
+  if (now && now.key === key) return 0;
+
+  const firm = SPONSORS.find((entry) => entry.key === key);
+  return firm ? firm.price : 0;
+}
+
+/// The firm's sticker goes on the doors of the car. Returns whether the money
+/// was there for it.
+export function buySponsor(state, id, key) {
+  const firm = SPONSORS.find((entry) => entry.key === key);
+  if (!firm || !state.cars[id]) return false;
+
+  const cost = sponsorCost(state, id, key);
+  if (state.cash < cost) return false;
+
+  if (cost > 0) {
+    state.cash -= cost;
+    recordMoney(state, 'parts', cost);
+  }
+
+  if (!state.sponsors) state.sponsors = {};
+  state.sponsors[id] = firm.key;
+  saveProgress(state);
+  return true;
+}
+
+// ---- a paint job onto another car -----------------------------------------
+//
+// The paint bay can take the lot off the car in it — the body colour, the livery,
+// the decals and the sponsor — and put it on another car the player owns, for a
+// price. The car it goes on wears it in the city and in a race, because every
+// one of them is read off that car in the save.
+
+export const COPY_PRICE = 1200;
+
+/// The other cars a paint job can be put on: everything in the shop but the car
+/// in the bay, and none of them sitting in the yard.
+export function copyCars(state) {
+  return garageCars(state).filter((car) => car.id !== state.active
+    && !isImpounded(state, car.id));
+}
+
+/// What putting the paint job of the car in the bay onto another one comes to:
+/// the one price for the lot, and nothing on a car that is not in the shop.
+export function copyPrice(state, id) {
+  if (id === state.active) return 0;
+  if (!state.cars[id]) return 0;
+  if (isImpounded(state, id)) return 0;
+
+  return COPY_PRICE;
+}
+
+/// The body colour, the livery, the decals and the sponsor of the car in the
+/// bay are put on another car, and the price of the lot comes out of the cash.
+/// Returns whether the money was there for it.
+export function copyPaint(state, id) {
+  const from = state.active;
+  if (id === from) return false;
+  if (!state.cars[id]) return false;
+  if (isImpounded(state, id)) return false;
+
+  const price = copyPrice(state, id);
+  if (state.cash < price) return false;
+
+  state.cash -= price;
+  recordMoney(state, 'paint', price);
+
+  // The body colour and the underglow, as the paint bay last left them.
+  if (!state.paint) state.paint = {};
+  const paint = paintFor(state, from);
+  state.paint[id] = { color: paint.color, accent: paint.accent, glow: paint.glow };
+
+  // The livery across the body, the stripe down the doors and the number on them.
+  if (!state.livery) state.livery = {};
+  state.livery[id] = { ...liveryFor(state, from) };
+
+  // The plate on the back, the writing on the windscreen and its colour.
+  if (!state.decals) state.decals = {};
+  state.decals[id] = { ...decalsFor(state, from) };
+
+  // The firm on the doors, or the doors cleaned off where there is no firm.
+  const sponsor = sponsorFor(state, from);
+  if (!state.sponsors) state.sponsors = {};
+  if (sponsor) state.sponsors[id] = sponsor.key;
+  else delete state.sponsors[id];
+
+  saveProgress(state);
+  return true;
+}
+
+/// What the firm on the doors pays for a race won, or the bigger purse it pays
+/// for a win down the strip.
+export function sponsorPurse(state, id, strip = false) {
+  const firm = sponsorFor(state, id);
+  if (!firm) return 0;
+
+  return strip ? firm.strip : firm.race;
+}
+
+/// A race is won: the firm on the doors pays its purse into the cash, and it is
+/// written on the week's page. Returns what it paid, or 0 for a car with no firm.
+export function paySponsor(state, id, strip = false) {
+  const purse = sponsorPurse(state, id, strip);
+  if (purse <= 0) return 0;
+
+  state.cash += purse;
+  recordMoney(state, 'sponsor', purse);
+  saveProgress(state);
+  return purse;
+}
+
+
 // The best lap on every route is kept in its own save, apart from the career:
 // one lap is a few hundred samples, and writing that out every time a drift
 // pays would cost the frame it happens on.
@@ -1191,6 +1693,29 @@ export function markBeaten(state, chapterId) {
 /// Every rival the player has put away, in the order the story met them.
 export function beatenRivals(state) {
   return CHAPTERS.filter((chapter) => state.beaten && state.beaten[chapter.id]);
+}
+
+
+// ---- the billboard over Crenshaw -------------------------------------------
+//
+// The shop's last win goes up on the board over Crenshaw: the race it was, the
+// clock it ran and the car that ran it. It changes with every win, so the street
+// reads the last one on the way through.
+
+/// The win on the board over Crenshaw, or null when there has not been one.
+export function lastWin(state) {
+  return cleanWin(state.lastWin);
+}
+
+/// A win goes up on the board in place of the one before it. Returns true when
+/// there was a win to put up.
+export function recordWin(state, win) {
+  const next = cleanWin(win);
+  if (!next) return false;
+
+  state.lastWin = next;
+  saveProgress(state);
+  return true;
 }
 
 /// The three stakes a rematch can be run for. The smallest already pays more
@@ -1537,8 +2062,421 @@ export function ageImpound(state) {
     gone.push(id);
   }
 
+  // A day in the yard brings the lock-up there closer to coming open again.
+  state.lockShut = Math.max(0, Math.round(Number(state.lockShut) || 0) - 1);
+
   saveProgress(state);
   return gone;
+}
+
+
+// ---- the lock-up at the yard ----------------------------------------------
+//
+// A lock-up at the yard that comes open now and then with an old car under a
+// sheet inside it. Nothing of the car is read from the street, so what is in it is
+// paid for blind: it comes out into the garage with the panels dented, the paint
+// tired and the motor the old one it was found with, and the parts and the paint
+// bay bring it up like any other car. What came out of the lock-up is kept with
+// the career, and the unit stands shut for a few nights after one of them goes.
+
+export const LOCK_UP_PRICE = 1200;
+
+// The nights the lock-up is shut after a car comes out of it, and how bent the
+// panels are when one does.
+const LOCK_UP_SHUT = 3;
+const LOCK_UP_DENTS = 0.62;
+
+// The old cars in the lock-up, in the order they come out of it. None of them is
+// new: the paint is the tired colour it was last done in, and the figures are the
+// old motor's, so the parts in the garage are all work it still needs.
+export const BARNS = [
+  {
+    id: 'barn-coupe',
+    name: 'Lock-Up Coupe',
+    tag: 'Old',
+    style: 'coupe',
+    color: 0x4c443c,
+    accent: 0x8a7a58,
+    price: 0,
+    value: 9000,
+    stats: { topSpeed: 38, accel: 8.6, grip: 7.9, brake: 21, handling: 0.9 }
+  },
+  {
+    id: 'barn-lowrider',
+    name: 'Lock-Up Lowrider',
+    tag: 'Old',
+    style: 'lowrider',
+    color: 0x3d5a51,
+    accent: 0xb0a184,
+    price: 0,
+    value: 12000,
+    stats: { topSpeed: 42, accel: 9.4, grip: 7.2, brake: 20, handling: 0.88 }
+  },
+  {
+    id: 'barn-muscle',
+    name: 'Lock-Up Muscle',
+    tag: 'Old',
+    style: 'muscle',
+    color: 0x6a3a2e,
+    accent: 0x9a8a6a,
+    price: 0,
+    value: 16000,
+    stats: { topSpeed: 55, accel: 12.8, grip: 7.7, brake: 26, handling: 0.92 }
+  }
+];
+
+/// The old car that came out of the lock-up, by the id it carries from then on.
+export function barnCar(id) {
+  return BARNS.find((car) => car.id === id) ?? null;
+}
+
+/// The cars that have come out of the lock-up, oldest first.
+export function barnFinds(state) {
+  if (!Array.isArray(state.barns)) return [];
+  return state.barns.map((id) => barnCar(id)).filter(Boolean);
+}
+
+/// The nights the lock-up is still shut for.
+function lockUpShut(state) {
+  return Math.max(0, Math.round(Number(state.lockShut) || 0));
+}
+
+/// What the lock-up holds as it stands: whether it is open, what it costs to take
+/// blind and how many old cars are still inside it. Nothing of them is read here,
+/// because the sheet is over the car until it has been paid for.
+export function lockUpInfo(state) {
+  const left = Math.max(0, BARNS.length - barnFinds(state).length);
+
+  return {
+    open: left > 0 && lockUpShut(state) <= 0,
+    shut: lockUpShut(state),
+    price: LOCK_UP_PRICE,
+    left
+  };
+}
+
+/// The lock-up is paid for blind: the next old car comes out of it into the
+/// garage, and the unit shuts for a few nights. Returns the id of the car that
+/// came out, or null when there was nothing in it to take.
+export function openLockUp(state) {
+  const info = lockUpInfo(state);
+  if (!info.open || state.cash < info.price) return null;
+
+  const barn = BARNS[BARNS.length - info.left];
+  if (!barn) return null;
+
+  state.cash -= info.price;
+  recordMoney(state, 'lockup', info.price);
+
+  // It is an old car, not a new one: the panels stay bent in it and the parts
+  // in the garage are what bring it up from there.
+  state.cars[barn.id] = emptyLevels();
+  if (!state.damage) state.damage = {};
+  state.damage[barn.id] = LOCK_UP_DENTS;
+
+  state.barns = [...barnFinds(state).map((car) => car.id), barn.id];
+  state.lockShut = LOCK_UP_SHUT;
+  saveProgress(state);
+
+  return barn.id;
+}
+
+
+// ---- the motel off the strip ----------------------------------------------
+//
+// A room at the motel is let by the night for a small fee: the car is left in the
+// lot while it rests, and goes back out with the motor and the rear set cold.
+
+export const MOTEL_PRICE = 240;
+
+/// What a room comes to on the night it is: a small fee for a car left in the
+/// lot at the motel until it has rested.
+export function motelPrice() {
+  return MOTEL_PRICE;
+}
+
+/// The room is taken for the night: the fee comes out of the cash and onto the
+/// week's page. Returns what was paid, or 0 when the cash does not reach it.
+export function payMotel(state) {
+  if (state.cash < MOTEL_PRICE) return 0;
+
+  state.cash -= MOTEL_PRICE;
+  recordMoney(state, 'motel', MOTEL_PRICE);
+  saveProgress(state);
+  return MOTEL_PRICE;
+}
+
+
+// ---- the diner on Crenshaw ------------------------------------------------
+//
+// A coffee at the counter is a few dollars: the heat the city has on the player
+// comes down a little, the car is rested where it stands, and the money goes onto
+// the week's page.
+
+export const DINER_PRICE = 6;
+
+/// What a coffee at the counter comes to, on the night it is.
+export function dinerPrice() {
+  return DINER_PRICE;
+}
+
+/// The coffee is bought: the money comes out of the cash and onto the week's
+/// page. Returns what was paid, or 0 when the cash does not reach it.
+export function payCoffee(state) {
+  if (state.cash < DINER_PRICE) return 0;
+
+  state.cash -= DINER_PRICE;
+  recordMoney(state, 'diner', DINER_PRICE);
+  saveProgress(state);
+  return DINER_PRICE;
+}
+
+
+// ---- the payphone on Crenshaw ---------------------------------------------
+//
+// A call from the corner costs a few dollars: the rival on the other end comes
+// out to the line at the strip for one run, with nothing staked on it.
+
+export const PHONE_PRICE = 5;
+
+/// What a call from the payphone comes to.
+export function phonePrice() {
+  return PHONE_PRICE;
+}
+
+/// The call is made: the money comes out of the cash. Returns what was paid, or
+/// 0 when the cash does not reach it.
+export function payPhone(state) {
+  if (state.cash < PHONE_PRICE) return 0;
+
+  state.cash -= PHONE_PRICE;
+  saveProgress(state);
+  return PHONE_PRICE;
+}
+
+
+// ---- the car-hop at the drive-in -----------------------------------------
+//
+// A plate brought to the car in the rows is a few dollars: the money comes out of
+// the cash and onto the week's page.
+
+export const CAR_HOP_PRICE = 8;
+
+/// What a plate off the tray comes to.
+export function carHopPrice() {
+  return CAR_HOP_PRICE;
+}
+
+/// The plate is ordered: the money comes out of the cash and onto the week's page.
+/// Returns what was paid, or 0 when the cash does not reach it.
+export function payCarHop(state) {
+  if (state.cash < CAR_HOP_PRICE) return 0;
+
+  state.cash -= CAR_HOP_PRICE;
+  recordMoney(state, 'carhop', CAR_HOP_PRICE);
+  saveProgress(state);
+  return CAR_HOP_PRICE;
+}
+
+
+// ---- a private showing at the drive-in ------------------------------------
+//
+// A few dollars at the board beside the way in puts the picture on for the player
+// alone: the rows are left empty for it, and the money goes onto the week's page.
+
+export const BOOKING_PRICE = 12;
+
+/// What a private showing comes to.
+export function bookingPrice() {
+  return BOOKING_PRICE;
+}
+
+/// The showing is booked: the money comes out of the cash and onto the week's page.
+/// Returns what was paid, or 0 when the cash does not reach it.
+export function payBooking(state) {
+  if (state.cash < BOOKING_PRICE) return 0;
+
+  state.cash -= BOOKING_PRICE;
+  recordMoney(state, 'drivein', BOOKING_PRICE);
+  saveProgress(state);
+  return BOOKING_PRICE;
+}
+
+
+// ---- plates out to the drive-in ------------------------------------------
+//
+// A takeaway order taken at the diner counter and run out to the rows before the food
+// goes cold: the deposit comes out of the cash, the crowd pays for the tray when it
+// arrives — more the hotter it is — and an order spilled on the road shuts the
+// counter for the rest of the night.
+
+export const PLATE_DEPOSIT = 8;
+
+// How long a tray stays hot, what the crowd pays for one that arrives straight off
+// the counter, and how much of that a tray arriving at the end of the clock is worth.
+export const PLATE_HOT = 45;
+const PLATE_PAY = 34;
+const PLATE_FLOOR = 0.45;
+
+// What a car still waiting at the counter adds to what a tray fetches: the crowd
+// queued up at the diner after the picture pays over the odds for it.
+export const PLATE_QUEUE_PAY = 4;
+const PLATE_QUEUE_MOST = 8;
+
+/// What the diner wants down for an order, and how long the tray stays hot.
+export function platePrice() {
+  return PLATE_DEPOSIT;
+}
+
+export function plateClock() {
+  return PLATE_HOT;
+}
+
+/// Whether the counter is taking orders tonight: an order spilled on the road shuts
+/// it until the next night comes round.
+export function plateOpen(state) {
+  return Number(state.plateNight) !== nightOfNow();
+}
+
+/// The order is taken: the deposit comes out of the cash. Returns what was paid, or
+/// 0 when the cash does not reach it.
+export function takePlateOrder(state) {
+  if (state.cash < PLATE_DEPOSIT) return 0;
+
+  state.cash -= PLATE_DEPOSIT;
+  saveProgress(state);
+  return PLATE_DEPOSIT;
+}
+
+/// What the crowd pays for a tray that took `elapsed` seconds to get to the rows:
+/// the money for it off the counter, less a little for every second it spent on the
+/// road.
+export function platePays(elapsed) {
+  const gone = Math.max(0, Math.min(1, (Number(elapsed) || 0) / PLATE_HOT));
+
+  return Math.round(PLATE_PAY * (1 - (1 - PLATE_FLOOR) * gone));
+}
+
+/// The tray is in the rows: the crowd pays for it, and the money goes on the week's
+/// page. A crowd queueing at the diner's counter pays a little over the odds for every
+/// car still waiting there. Returns what was paid.
+export function deliverPlates(state, elapsed, waiting = 0) {
+  const queue = Math.max(0, Math.min(PLATE_QUEUE_MOST, Math.round(Number(waiting) || 0)));
+  const paid = platePays(elapsed) + queue * PLATE_QUEUE_PAY;
+
+  if (paid <= 0) return 0;
+
+  state.cash += paid;
+  recordMoney(state, 'plates', paid);
+  saveProgress(state);
+  return paid;
+}
+
+/// The order is spilled on the road — cold by the time it got there, or over the car
+/// when the panels were bent. The deposit is gone and the counter shuts for the night.
+export function spillPlates(state) {
+  state.plateNight = nightOfNow();
+  saveProgress(state);
+}
+
+
+// ---- the late showing at the drive-in ------------------------------------
+//
+// Once a week the picture at the drive-in is followed by a short second feature,
+// run after the lot has cleared: only a car still stood in the rows gets to see it,
+// and the screen goes dark for good when it is over.
+
+/// Whether there is a late showing left in this week of the calendar.
+export function lateShowOpen(state) {
+  return Number(state.lateWeek) !== (Number(state.week) || 0);
+}
+
+/// The late showing has been run: it does not come back until the week turns over.
+export function takeLateShow(state) {
+  state.lateWeek = Number(state.week) || 0;
+  saveProgress(state);
+}
+
+
+// ---- the car club in the garage -------------------------------------------
+//
+// The strip's regulars, and the nights out with them: a lap of Crenshaw run right
+// round is written against the man leading the cruise, with the night it was made,
+// so the club reads off the career as the cruises are run.
+
+/// The club's page of the career, cleaned down to what it keeps: a row for every
+/// regular with the laps cruised with him and the night of the last of them, and
+/// how many cruises and laps the club has behind it.
+function cleanClub(value) {
+  const club = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  const rows = club.rows && typeof club.rows === 'object' && !Array.isArray(club.rows)
+    ? club.rows
+    : {};
+
+  const clean = {};
+
+  for (const key of Object.keys(rows)) {
+    const row = rows[key] && typeof rows[key] === 'object' ? rows[key] : {};
+
+    clean[key] = {
+      laps: Math.max(0, Math.round(Number(row.laps) || 0)),
+      week: Math.max(0, Math.round(Number(row.week) || 0))
+    };
+  }
+
+  return {
+    cruises: Math.max(0, Math.round(Number(club.cruises) || 0)),
+    laps: Math.max(0, Math.round(Number(club.laps) || 0)),
+    rows: clean
+  };
+}
+
+/// The club as it stands: the rows of the regulars, the one most cruised with,
+/// and what the club comes to.
+export function carClub(state) {
+  const club = cleanClub(state.club);
+  const rows = club.rows;
+
+  let best = null;
+
+  for (const key of Object.keys(rows)) {
+    if (rows[key].laps <= 0) continue;
+    if (best === null || rows[key].laps > rows[best].laps) best = key;
+  }
+
+  return {
+    cruises: club.cruises,
+    laps: club.laps,
+    rows,
+    best
+  };
+}
+
+/// The regulars are out for another cruise: the club has run one more of them.
+export function cruiseRun(state) {
+  const club = cleanClub(state.club);
+  club.cruises += 1;
+  state.club = club;
+  saveProgress(state);
+  return club.cruises;
+}
+
+/// A lap of Crenshaw is run with the regulars: it goes against the man leading it,
+/// with the night it was made.
+export function cruiseLap(state, id) {
+  if (!id) return 0;
+
+  const club = cleanClub(state.club);
+  const row = club.rows[id] ?? { laps: 0, week: 0 };
+
+  row.laps += 1;
+  row.week = Math.max(0, Math.round(Number(state.week) || 0));
+  club.rows[id] = row;
+  club.laps += 1;
+
+  state.club = club;
+  saveProgress(state);
+  return row.laps;
 }
 
 
@@ -1624,6 +2562,9 @@ export function calendarWeek(state) {
   if (state.weekDone.every(Boolean)) {
     state.weekDone = CALENDAR.map(() => false);
     state.week = (Number(state.week) || 0) + 1;
+
+    // The shop buys the shot of the week the calendar has just ended.
+    payShotOfWeek(state);
     saveProgress(state);
   }
 
@@ -1638,6 +2579,34 @@ export function completeCalendarNight(state, index) {
   if (index < 0 || index >= state.weekDone.length) return;
   state.weekDone[index] = true;
   saveProgress(state);
+}
+
+/// The night of the week it is now, as the calendar counts them: which of the seven
+/// it is, the day as the calendar names it, and how many of them have been run.
+export function tonight(state) {
+  const done = calendarWeek(state).filter(Boolean).length;
+  const index = Math.max(0, Math.min(CALENDAR.length - 1, done));
+
+  return {
+    index,
+    day: CALENDAR[index].day,
+    run: done,
+    total: CALENDAR.length
+  };
+}
+
+/// What the strip is running tonight, as the week's nights come round: the test and
+/// tune night, the grudge night, or the ladder on any other.
+export function stripTonight(state) {
+  if (isTestNight(state)) {
+    return { name: 'Test and tune', when: 'The line open, nothing staked' };
+  }
+
+  if (isGrudgeNight(state)) {
+    return { name: 'Grudge night', when: 'The ladder, a rung at a time' };
+  }
+
+  return { name: 'The night ladder', when: 'Until the last run of the night' };
 }
 
 
@@ -2108,6 +3077,161 @@ export function cycleMatch(state) {
 }
 
 
+// ---- the grudge ladder at the strip ----------------------------------------
+//
+// Once a week the strip runs its grudge night as a ladder: the rivals already
+// beaten are called out one after another, a rung at a time, with the stake on
+// each rung a little bigger than the one under it. The stake comes in on a rung
+// won and goes out of the pocket on one lost, and a rung lost leaves the ladder
+// done until it is run again from the bottom. The board beside the tree reads
+// which rung is on and what it pays.
+
+// The night of the week the grudge ladder is on, counting Monday as 0: the fifth
+// of them, once a week.
+const GRUDGE_NIGHT = 4;
+
+// What the bottom rung is run for, and what each rung above it adds to it.
+const GRUDGE_STAKE = 300;
+const GRUDGE_RISE = 150;
+
+// How the rival who was beaten down the strip lines up again: a little slower off
+// the green and a little softer up the strip than the car in the other lane.
+const GRUDGE_LAUNCH = 0.4;
+const GRUDGE_PACE = 0.98;
+
+/// True on the grudge night, once a week, when the strip runs its ladder.
+export function isGrudgeNight(state) {
+  const done = Array.isArray(state.weekDone) ? state.weekDone : [];
+  return done.filter(Boolean).length === GRUDGE_NIGHT;
+}
+
+/// The rivals the ladder runs against: every one already beaten down the strip, in
+/// the order the rematch board lists them.
+export function grudgeRivals(state) {
+  return beatenRivals(state).map((chapter) => ({
+    id: chapter.id,
+    name: chapter.race.rival,
+    style: chapter.race.rivalStyle,
+    color: chapter.race.rivalColor,
+    accent: chapter.race.rivalAccent,
+    launch: GRUDGE_LAUNCH,
+    pace: GRUDGE_PACE
+  }));
+}
+
+/// The ladder as it stands: whether the night is on, how many rungs it has and how
+/// many of them are taken, the rung on now — the rival called out for it and what
+/// is on the line — or null once every rung has been taken, and what the top pays.
+export function grudgeInfo(state) {
+  const rivals = grudgeRivals(state);
+  const total = rivals.length;
+  const taken = Math.max(0, Math.min(total, Math.round(Number(state.grudgeRung) || 0)));
+  const night = isGrudgeNight(state);
+  const live = taken < total ? rivals[taken] : null;
+
+  return {
+    night,
+    rivals,
+    // Every rung of the ladder, from the bottom up: the rival called out for it
+    // and the stake on the line with it, a little bigger on each rung above.
+    stakes: rivals.map((entry, index) => ({
+      ...entry,
+      index,
+      stake: GRUDGE_STAKE + GRUDGE_RISE * index,
+      taken: index < taken
+    })),
+    total,
+    taken,
+    // The rung on now: the rival and the stake, a rise bigger on every rung above.
+    rung: live
+      ? { ...live, index: taken, stake: GRUDGE_STAKE + GRUDGE_RISE * taken }
+      : null,
+    // What the top of the ladder pays for the run on it.
+    pays: total > 0 ? GRUDGE_STAKE + GRUDGE_RISE * (total - 1) : 0,
+    // The ladder is run once a week, and only while there is a rung to run.
+    on: night && !!live
+  };
+}
+
+/// A rung is won off the line: the next rival is called out on the one above it.
+/// Returns true while there is a rung left above the one that was taken.
+export function winGrudgeRung(state, run = null) {
+  const info = grudgeInfo(state);
+  if (!info.on) return false;
+
+  // The rung that was taken is written in the record book: the rival it was
+  // taken off, the stake on the line and the clock it was run in.
+  const time = Math.max(0, Number(run && run.time) || 0);
+  if (time > 0) {
+    const entry = {
+      name: String((run && run.name) || info.rung.name),
+      stake: Math.max(0, Math.round(Number(run && run.stake) || info.rung.stake) || 0),
+      time,
+      at: Date.now()
+    };
+
+    state.grudgeLog = [entry, ...grudgeBook(state).entries].slice(0, GRUDGE_KEPT);
+  }
+
+  state.grudgeRung = info.taken + 1;
+
+  // The whole ladder is cleared: the night it was cleared is written across the
+  // top of the record book.
+  if (state.grudgeRung >= info.total) {
+    state.grudgeCleared = Math.max(0, Math.round(Number(state.grudgeCleared) || 0)) + 1;
+    state.grudgeClearedWeek = Math.max(0, Math.round(Number(state.week) || 0));
+  }
+
+  saveProgress(state);
+  return state.grudgeRung < info.total;
+}
+
+/// A rung is lost, and the ladder is done until it is run again from the bottom.
+export function loseGrudgeRung(state) {
+  state.grudgeRung = 0;
+  saveProgress(state);
+  return true;
+}
+
+
+// ---- the grudge record book in the garage -----------------------------------
+//
+// Every rung of the grudge ladder the shop has taken, written down: the rival it
+// was taken off, the stake on the line and the clock it was run in, the newest
+// at the top. A night the whole ladder was cleared is written in gold across the
+// top of the book.
+
+// How many rungs are kept in the book: the newest of them.
+const GRUDGE_KEPT = 40;
+
+/// The record book as it stands: every rung taken off the ladder newest first,
+/// the rung that is on now, and the night the whole ladder was cleared.
+export function grudgeBook(state) {
+  const info = grudgeInfo(state);
+  const kept = Array.isArray(state.grudgeLog) ? state.grudgeLog : [];
+
+  const entries = kept
+    .filter((entry) => entry && typeof entry.name === 'string'
+      && typeof entry.time === 'number' && entry.time > 0)
+    .slice(0, GRUDGE_KEPT)
+    .map((entry) => ({
+      name: entry.name,
+      stake: Math.max(0, Math.round(Number(entry.stake) || 0)),
+      time: entry.time,
+      at: Number(entry.at) || 0
+    }));
+
+  return {
+    entries,
+    taken: info.taken,
+    total: info.total,
+    rung: info.rung,
+    cleared: Math.max(0, Math.round(Number(state.grudgeCleared) || 0)),
+    clearedWeek: Math.max(0, Math.round(Number(state.grudgeClearedWeek) || 0))
+  };
+}
+
+
 
 // ---- the bracket at the strip ---------------------------------------------
 //
@@ -2190,6 +3314,7 @@ export function setTrapBest(state, kmh, car = null) {
 
   state.trapBest = speed;
   state.trapCar = car ? String(car) : null;
+  state.trapAt = Date.now();
   saveProgress(state);
   return true;
 }
@@ -2367,7 +3492,7 @@ export function stripSixty(state) {
 
 /// A split at sixty feet quicker than any before it is kept with the career.
 /// Returns true when it was the quickest ever run.
-export function setSixtyBest(state, seconds) {
+export function setSixtyBest(state, seconds, car = null) {
   const time = Number(seconds);
   if (!Number.isFinite(time) || time <= 0) return false;
 
@@ -2375,6 +3500,8 @@ export function setSixtyBest(state, seconds) {
   if (best > 0 && time >= best) return false;
 
   state.sixtyBest = Math.round(time * 100) / 100;
+  state.sixtyCar = car ? String(car) : null;
+  state.sixtyAt = Date.now();
   saveProgress(state);
   return true;
 }
@@ -2401,7 +3528,8 @@ export function setStripBest(state, seconds, car = null, path = null) {
   state.stripBest = {
     time,
     car: car ?? null,
-    path: Array.isArray(path) ? path.slice() : []
+    path: Array.isArray(path) ? path.slice() : [],
+    at: Date.now()
   };
   saveProgress(state);
   return true;
@@ -2418,6 +3546,144 @@ export function stripLine(state) {
   return {
     time: typeof best.time === 'number' ? best.time : 0,
     path: best.path
+  };
+}
+
+
+
+// ---- the night at the strip -----------------------------------------------
+//
+// Every pass made at the strip is counted against the night it was made on, and
+// the most runs ever made in one night are kept with the career, with the car
+// that ran the last of them.
+
+// How long a night at the strip runs for: every pass made within the same few
+// hours counts against the same night.
+const NIGHT_MS = 4 * 60 * 60 * 1000;
+
+/// Which night it is, counting from the first one there ever was.
+function nightOfNow() {
+  return Math.floor(Date.now() / NIGHT_MS);
+}
+
+/// The most runs ever made in one night — { runs, car, at } — or a night with
+/// none made on it.
+export function nightBest(state) {
+  const best = state.nightBest;
+  if (!best || typeof best.runs !== 'number') return { runs: 0, car: null, at: 0 };
+
+  return {
+    runs: Math.max(0, best.runs),
+    car: best.car ? String(best.car) : null,
+    at: Number(best.at) || 0
+  };
+}
+
+/// A pass has been made at the strip: it is counted against the night it was
+/// made on, and the most runs in a night is kept with the career when it is the
+/// most ever made. Returns the number of runs made tonight.
+export function countNightRun(state, car = null) {
+  const night = nightOfNow();
+  if (Number(state.nightKey) !== night) {
+    state.nightKey = night;
+    state.nightRuns = 0;
+  }
+
+  state.nightRuns = Math.max(0, Number(state.nightRuns) || 0) + 1;
+
+  if (state.nightRuns > nightBest(state).runs) {
+    state.nightBest = {
+      runs: state.nightRuns,
+      car: car ? String(car) : null,
+      at: Date.now()
+    };
+  }
+
+  saveProgress(state);
+  return state.nightRuns;
+}
+
+// A night at the strip takes a set number of passes: when the last of them has
+// come through the line the strip is closed by it until the night turns over.
+export const NIGHT_LIMIT = 12;
+
+/// The night at the strip as it stands: how many passes have been made on it,
+/// how many it takes, and whether its last run has been made.
+export function nightInfo(state) {
+  const night = nightOfNow();
+  const made = Number(state.nightKey) === night
+    ? Math.max(0, Number(state.nightRuns) || 0)
+    : 0;
+
+  return {
+    runs: made,
+    limit: NIGHT_LIMIT,
+    closed: made >= NIGHT_LIMIT
+  };
+}
+
+
+
+// ---- the hall of fame in the shop -----------------------------------------
+//
+// What the strip has come to, kept with the career: the quickest quarter mile,
+// the quickest pass through the trap, the quickest sixty feet off the line and
+// the most runs made in a night, each with the car that ran it and when it was
+// set. The hall reads them newest first, so what was set last stands at the top.
+
+/// The car that ran the quickest sixty feet off the line, or null.
+export function sixtyCar(state) {
+  return state.sixtyCar ? String(state.sixtyCar) : null;
+}
+
+/// The hall of fame as it stands: the strip's records newest first with the car
+/// that ran each of them, how many are kept and how many of them the player
+/// holds.
+export function hallOfFame(state) {
+  const quarter = stripBest(state);
+  const quickest = quarter && quarter.time > 0 ? quarter.time : 0;
+  const trap = trapBest(state);
+  const sixty = stripSixty(state);
+  const night = nightBest(state);
+
+  const records = [
+    {
+      name: 'Quickest quarter mile',
+      held: quickest > 0,
+      value: quickest > 0 ? `${quickest.toFixed(2)}s` : '—',
+      car: quickest > 0 ? quarter.car || null : null,
+      at: quickest > 0 ? Number(state.stripBest.at) || 0 : 0
+    },
+    {
+      name: 'Quickest through the trap',
+      held: trap > 0,
+      value: trap > 0 ? `${trap} km/h` : '—',
+      car: trap > 0 ? trapCar(state) : null,
+      at: trap > 0 ? Number(state.trapAt) || 0 : 0
+    },
+    {
+      name: 'Quickest sixty feet',
+      held: sixty > 0,
+      value: sixty > 0 ? `${sixty.toFixed(2)}s` : '—',
+      car: sixty > 0 ? sixtyCar(state) : null,
+      at: sixty > 0 ? Number(state.sixtyAt) || 0 : 0
+    },
+    {
+      name: 'Most runs in a night',
+      held: night.runs > 0,
+      value: night.runs > 0 ? `${night.runs} run${night.runs === 1 ? '' : 's'}` : '—',
+      car: night.runs > 0 ? night.car : null,
+      at: night.runs > 0 ? night.at : 0
+    }
+  ];
+
+  // Newest first: a record nobody has set goes to the bottom of the hall.
+  records.sort((a, b) => b.at - a.at);
+
+  return {
+    records,
+    kept: records.length,
+    yours: records.filter((record) => record.held).length
   };
 }
 
@@ -2517,12 +3783,18 @@ export function albumShots() {
   return albumCache;
 }
 
-/// A shot is kept on top of the album.
+/// A shot is kept on top of the album. Only the last handful are held, so the
+/// oldest go — but never the shot pinned to the wall of the shop, which is kept
+/// until another is pinned in its place or it is thrown away.
 export function addShot(shot) {
   const shots = albumShots().slice();
   shots.unshift({ ...shot, id: `${Date.now()}-${shots.length}` });
 
-  albumCache = shots.slice(0, ALBUM_MAX);
+  const kept = shots.slice(0, ALBUM_MAX);
+  const pinned = shots.find((entry) => entry.pinned && !kept.includes(entry));
+  if (pinned) kept[ALBUM_MAX - 1] = pinned;
+
+  albumCache = kept;
   saveAlbum(albumCache);
   return albumCache;
 }
@@ -2532,6 +3804,394 @@ export function removeShot(id) {
   albumCache = albumShots().filter((shot) => shot.id !== id);
   saveAlbum(albumCache);
   return albumCache;
+}
+
+/// The shot pinned to the wall of the shop, or null when none is: the wall
+/// hangs that one instead of the newest shot in the album.
+export function albumPin() {
+  return albumShots().find((shot) => shot.pinned) ?? null;
+}
+
+/// A shot is pinned to the wall of the shop, and every other one unpinned, so
+/// the wall keeps it there until another is pinned. It is kept with the album
+/// save, so the wall comes back to it the next time the game is opened.
+export function pinShot(id) {
+  const shots = albumShots();
+  if (!shots.some((shot) => shot.id === id)) return albumCache;
+
+  albumCache = shots.map((shot) => {
+    const pinned = shot.id === id;
+    if (!!shot.pinned === pinned) return shot;
+    return { ...shot, pinned };
+  });
+  saveAlbum(albumCache);
+  return albumCache;
+}
+
+// What a shot in the album is worth to a buyer and scores in its week: a little
+// for any shot, more for the car it was of, and more again for a place the city
+// watches. A shot taken off a pass at the strip is worth the most to a buyer, and
+// one taken off a record is the shot the shop looks at all week. A shot taken
+// with the crew out on the road is worth a little more to a buyer, and the
+// magazine pays its share of that, so the crew are worth having in the picture.
+const SHOT_BASE = 50;
+const SHOT_SCORE_BASE = 40;
+const SHOT_RUN = 120;
+const SHOT_RECORD = 300;
+const SHOT_PLACE = 80;
+const SHOT_CREW = 60;
+const SHOT_PLACES = {
+  'The shop': 30,
+  'The drift lot': 90,
+  'The police yard': 70,
+  'Harbor Gateway': 120
+};
+
+// What the shop pays for the shot of the week when the week turns over.
+const SHOT_OF_WEEK = 400;
+
+/// The week of the calendar the career is in: a shot taken since the last turn
+/// of the week is judged in it, and the shots before it are greyed out.
+export function albumWeek(state) {
+  return Number(state.week) || 0;
+}
+
+// The channels on the CB radio: the shop, the strip and the harbour, each called
+// up on its own so the board reads when every one of them was last used.
+export const RADIO_CHANNELS = 3;
+
+/// The night the crew were last called up on each channel of the CB radio, or
+/// null where they have never been called up on it. A night of a week that has
+/// gone by is still read as the night it was, so the board never forgets a call.
+export function radioNights(state) {
+  const nights = state && Array.isArray(state.radioNights) ? state.radioNights : [];
+  const kept = [];
+
+  for (let index = 0; index < RADIO_CHANNELS; index += 1) {
+    const night = nights[index];
+    kept.push(night === null || night === undefined
+      ? null
+      : Math.max(0, Math.round(Number(night) || 0)));
+  }
+
+  return kept;
+}
+
+/// The crew have been called up on a channel: the night of the week is written
+/// with it, so the board reads the night each one was last used on.
+export function radioCalled(state, index) {
+  if (!state || index < 0 || index >= RADIO_CHANNELS) return;
+
+  const nights = radioNights(state);
+  nights[index] = albumWeek(state);
+  state.radioNights = nights;
+}
+
+// ---- the call log in the garage --------------------------------------------
+//
+// Every call made on the CB radio is written down: the channel it was made on, the
+// car of the crew that answered, what they said on it, and the night and the hour
+// of it. The rows are kept with the career, newest first, so a night on the radio
+// is read back long after it was made.
+
+// How many calls the log keeps: the newest of them, so a night long past is dropped
+// off the bottom of the log rather than kept for ever.
+const CALL_LOG_KEPT = 100;
+
+/// The call log as it stands: every call made on the radio, newest first, on the
+/// channel it was made on and with the car that answered, what they said and the
+/// night and the hour. Also what the log has come to: how many calls this week has
+/// come to across the channels, and which of them was used most.
+export function callLog(state) {
+  const kept = state && Array.isArray(state.callLog) ? state.callLog : [];
+  const week = albumWeek(state);
+
+  const calls = kept
+    .filter((row) => row && Number(row.channel) >= 0
+      && Number(row.channel) < RADIO_CHANNELS)
+    .map((row) => ({
+      channel: Math.round(Number(row.channel) || 0),
+      car: String(row.car ?? '').trim() || 'The crew',
+      said: String(row.said ?? '').trim(),
+      night: Math.max(0, Math.round(Number(row.night) || 0)),
+      hour: Math.max(0, Math.min(23, Math.round(Number(row.hour) || 0)))
+    }));
+
+  // What this week has come to: the calls made since the week turned, and which
+  // channel of the three they went out on most.
+  const before = calls.filter((row) => row.night === week);
+  const counts = [];
+
+  for (let index = 0; index < RADIO_CHANNELS; index += 1) {
+    counts.push(before.filter((row) => row.channel === index).length);
+  }
+
+  let most = 0;
+  for (let index = 1; index < counts.length; index += 1) {
+    if (counts[index] > counts[most]) most = index;
+  }
+
+  return {
+    calls,
+    weekCalls: before.length,
+    most: counts[most] > 0 ? most : null
+  };
+}
+
+/// A call is made on the radio: the channel it was made on, the car that answered
+/// and what it said, written on the top of the log with the night the career is in
+/// and the hour of the night. Returns the log as it stands.
+export function loggedCall(state, entry) {
+  if (!state || !entry) return null;
+
+  const row = {
+    channel: Math.max(0, Math.min(RADIO_CHANNELS - 1, Math.round(Number(entry.channel) || 0))),
+    car: String(entry.car ?? '').trim() || 'The crew',
+    said: String(entry.said ?? '').trim(),
+    night: albumWeek(state),
+    hour: Math.max(0, Math.min(23, Math.round(Number(entry.hour) || 0))),
+    at: Date.now()
+  };
+
+  state.callLog = [row, ...callLog(state).calls].slice(0, CALL_LOG_KEPT);
+
+  return callLog(state);
+}
+
+/// The place a shot was taken scores on its own: the strip and the drift lot are
+/// the places the city watches, and the shop's own forecourt is not.
+function shotPlaceScore(shot) {
+  return SHOT_PLACES[String(shot.place ?? '').split(' · ')[0]] ?? SHOT_PLACE;
+}
+
+/// What the car in a shot is worth to a buyer or in the week: a share of what
+/// the trade would give for it, so a car with money in it is worth more.
+function shotCarScore(state, shot) {
+  const car = garageCars(state).find((entry) => entry.name === shot.car);
+  return car ? Math.round(sellValue(state, car.id) * 0.01) : 0;
+}
+
+/// What a buyer will give for a shot in the album, by the car in it, the place
+/// it was taken, whether it came off a race or a pass at the strip, and whether
+/// the crew were out on the road in it. The magazine pays its share of this, so
+/// a shot with the crew in it goes for a little more to both.
+export function shotWorth(state, shot) {
+  if (!shot) return 0;
+
+  let worth = SHOT_BASE + shotPlaceScore(shot) + shotCarScore(state, shot);
+  if (shot.run) worth += SHOT_RUN;
+  if (shot.crew) worth += SHOT_CREW;
+
+  return Math.round(worth / 10) * 10;
+}
+
+/// What a shot scores in the week it was taken in, by the car in it, the place
+/// it was taken and whether it came off a record.
+export function shotScore(state, shot) {
+  if (!shot) return 0;
+
+  let score = SHOT_SCORE_BASE + shotPlaceScore(shot) + shotCarScore(state, shot);
+  if (shot.record) score += SHOT_RECORD;
+
+  return Math.round(score / 10) * 10;
+}
+
+/// The shots in the album as the shop judges them this week: the shot of the
+/// week first, the rest of the week's shots under it by score, and the shots of
+/// the weeks before them greyed out and newest first under those.
+export function albumJudged(state) {
+  const week = albumWeek(state);
+
+  const scored = albumShots().map((shot) => ({
+    shot,
+    week: Number(shot.week) || 0,
+    score: shotScore(state, shot),
+    worth: shotWorth(state, shot)
+  }));
+
+  const fresh = scored.filter((entry) => entry.week === week);
+  const older = scored.filter((entry) => entry.week !== week);
+
+  fresh.sort((a, b) => b.score - a.score);
+  older.sort((a, b) => (Number(b.shot.at) || 0) - (Number(a.shot.at) || 0));
+
+  return {
+    week,
+    shots: [
+      ...fresh.map((entry, index) => ({ ...entry, best: index === 0, old: false })),
+      ...older.map((entry) => ({ ...entry, best: false, old: true }))
+    ]
+  };
+}
+
+/// The week has turned over: the shop buys the shot of the week taken in the
+/// week that has just ended, paying its purse into the cash and onto the page.
+/// Returns what it paid, or 0 for a week with no shots in it.
+export function payShotOfWeek(state) {
+  const week = (Number(state.week) || 0) - 1;
+
+  const best = albumShots()
+    .filter((shot) => (Number(shot.week) || 0) === week)
+    .map((shot) => ({ shot, score: shotScore(state, shot) }))
+    .sort((a, b) => b.score - a.score)[0];
+
+  if (!best) return 0;
+
+  state.cash += SHOT_OF_WEEK;
+  recordMoney(state, 'shotweek', SHOT_OF_WEEK);
+  saveProgress(state);
+
+  return SHOT_OF_WEEK;
+}
+
+/// A shot in the album is sold to a buyer: what it is worth comes into the
+/// cash and onto the week's page, and the shot is taken out of the album for
+/// good. Returns what it went for, or 0 when there was no shot to sell.
+export function sellShot(state, id) {
+  const shots = albumShots();
+  const shot = shots.find((entry) => entry.id === id);
+  if (!shot) return 0;
+
+  const price = shotWorth(state, shot);
+
+  state.cash += price;
+  recordMoney(state, 'shots', price);
+  saveProgress(state);
+
+  albumCache = shots.filter((entry) => entry.id !== id);
+  saveAlbum(albumCache);
+
+  return price;
+}
+
+// What the magazine pays for a shot in the album, against the shop's own buyer:
+// more than it, so a good week's best picture is worth selling on.
+const MAGAZINE_SHARE = 1.6;
+
+/// What the magazine pays for a shot in the album: more than the shop's own
+/// buyer gives for it.
+export function magazinePrice(state, shot) {
+  if (!shot) return 0;
+
+  return Math.round(shotWorth(state, shot) * MAGAZINE_SHARE / 10) * 10;
+}
+
+/// The shot of the week in the album is sold to the magazine: what it pays
+/// comes into the cash and onto the week's page, and the shot stays in the
+/// album with the magazine's buyer taken off it, so the shop's own offer is the
+/// only one left on it. Returns what it paid, or 0 for a shot the magazine
+/// has already taken.
+export function sellShotToMagazine(state, id) {
+  const shots = albumShots();
+  const shot = shots.find((entry) => entry.id === id);
+  if (!shot || shot.magazine) return 0;
+
+  const price = magazinePrice(state, shot);
+
+  state.cash += price;
+  recordMoney(state, 'magazine', price);
+  saveProgress(state);
+
+  albumCache = shots.map((entry) => (
+    entry.id === id ? { ...entry, magazine: true } : entry
+  ));
+  saveAlbum(albumCache);
+
+  return price;
+}
+
+
+// ---- the crew's logbook in the garage --------------------------------------
+//
+// Every thing the crew did out on the road is written down: the fill they take
+// at the pumps and what it came to, the cruiser they pull over for at the kerb,
+// the flash of their lamps, the lap of the city ridden with them and the shots
+// taken with them in the album. The rows are kept with the career, newest first,
+// so the logbook reads the night back as it was lived.
+
+/// How every thing the crew do is written on its row: the small symbol beside
+/// what it was, and what it was.
+export const CREW_LOG_KINDS = {
+  fill: { mark: 'F', name: 'Fill at the pumps' },
+  kerb: { mark: 'P', name: 'Pulled over for a cruiser' },
+  flash: { mark: 'L', name: 'Flashed their lamps' },
+  lap: { mark: 'C', name: 'A lap of the city' },
+  shot: { mark: 'S', name: 'A shot with them in it' },
+  lift: { mark: 'D', name: 'Drove you home from the yard' },
+  coffee: { mark: 'K', name: 'A coffee at the counter' },
+  picture: { mark: 'R', name: 'Went to the picture at the drive-in' }
+};
+
+// How many rows the logbook keeps: the newest of them, so a night long past is
+// dropped off the bottom of the book rather than kept for ever.
+const CREW_LOG_KEPT = 60;
+
+/// The logbook as it stands: every row written in it, newest first.
+export function crewLog(state) {
+  const kept = Array.isArray(state.crewLog) ? state.crewLog : [];
+
+  return kept
+    .filter((row) => row && CREW_LOG_KINDS[row.kind])
+    .map((row) => ({
+      kind: row.kind,
+      mark: CREW_LOG_KINDS[row.kind].mark,
+      what: CREW_LOG_KINDS[row.kind].name,
+      cost: Math.max(0, Math.round(Number(row.cost) || 0)),
+      place: String(row.place ?? '').trim() || 'Compton',
+      night: Math.max(0, Math.round(Number(row.night) || 0)),
+      hour: Math.max(0, Math.min(23, Math.round(Number(row.hour) || 0)))
+    }));
+}
+
+/// A thing the crew did out on the road is written in the logbook: what it was,
+/// what it came to where that is money, the place it happened in and the hour.
+/// The night is the week the career is in, so the rows keep to their night.
+/// Returns the book as it stands, or null for a thing it does not keep.
+export function logCrew(state, entry) {
+  if (!entry || !CREW_LOG_KINDS[entry.kind]) return null;
+
+  const row = {
+    kind: entry.kind,
+    cost: Math.max(0, Math.round(Number(entry.cost) || 0)),
+    place: String(entry.place ?? '').trim() || 'Compton',
+    night: Math.max(0, Math.round(Number(state.week) || 0)),
+    hour: Math.max(0, Math.min(23, Math.round(Number(entry.hour) || 0))),
+    at: Date.now()
+  };
+
+  state.crewLog = [row, ...crewLog(state)].slice(0, CREW_LOG_KEPT);
+  saveProgress(state);
+
+  return crewLog(state);
+}
+
+/// The logbook as the garage reads it: the rows of one night kept together
+/// under that night's heading, newest first; and what this week has come to
+/// across the fills, the cruisers they pulled over for and the laps ridden.
+export function logBook(state) {
+  const rows = crewLog(state);
+  const week = Number(state.week) || 0;
+
+  const nights = [];
+  for (const row of rows) {
+    let night = nights.find((entry) => entry.night === row.night);
+    if (!night) {
+      night = { night: row.night, rows: [] };
+      nights.push(night);
+    }
+    night.rows.push(row);
+  }
+
+  const thisWeek = rows.filter((row) => row.night === week);
+
+  return {
+    entries: rows,
+    nights,
+    week,
+    fills: thisWeek.filter((row) => row.kind === 'fill').length,
+    pullOvers: thisWeek.filter((row) => row.kind === 'kerb').length,
+    laps: thisWeek.filter((row) => row.kind === 'lap').length
+  };
 }
 
 
@@ -2569,12 +4229,27 @@ export const LEDGER_LINES = [
   { key: 'daybook', name: 'Daybook', detail: 'Jobs fitted', flow: 'in' },
   { key: 'parts', name: 'Parts', detail: 'Bolted on', flow: 'out' },
   { key: 'paint', name: 'Paint', detail: 'The paint bay', flow: 'out' },
+  { key: 'livery', name: 'The livery', detail: 'A split and a number', flow: 'out' },
   { key: 'repairs', name: 'Repairs', detail: 'Bodywork', flow: 'out' },
   { key: 'fuel', name: 'Fuel', detail: 'The gas station', flow: 'out' },
   { key: 'fines', name: 'Fines', detail: 'The police', flow: 'out' },
   { key: 'auction', name: 'Auction', detail: 'Taken at the yard', flow: 'out' },
   { key: 'auctionBuys', name: 'Auction buys', detail: 'Off the block', flow: 'out' },
-  { key: 'trailer', name: 'Snack trailer', detail: 'Between runs', flow: 'in' }
+  { key: 'lockup', name: 'The lock-up', detail: 'Taken blind', flow: 'out' },
+  { key: 'swapmeet', name: 'The swap meet', detail: 'A car out of the rows', flow: 'out' },
+  { key: 'snackbar', name: 'The snack bar', detail: 'A bag of popcorn', flow: 'in' },
+  { key: 'motel', name: 'The motel', detail: 'A room for the night', flow: 'out' },
+  { key: 'diner', name: 'The diner', detail: 'A coffee at the counter', flow: 'out' },
+  { key: 'carhop', name: 'The car-hop', detail: 'A plate in the rows', flow: 'out' },
+  { key: 'drivein', name: 'The drive-in', detail: 'A private showing', flow: 'out' },
+  { key: 'plates', name: 'Plates run', detail: 'Out to the drive-in', flow: 'in' },
+  { key: 'sponsor', name: 'The sponsor', detail: 'Purses paid', flow: 'in' },
+  { key: 'trailer', name: 'Snack trailer', detail: 'Between runs', flow: 'in' },
+  { key: 'gate', name: 'The gate', detail: 'Slips sold', flow: 'in' },
+  { key: 'crew', name: 'Crew', detail: 'A quick change', flow: 'in' },
+  { key: 'shots', name: 'Shots', detail: 'Sold out of the album', flow: 'in' },
+  { key: 'magazine', name: 'The magazine', detail: 'A week at its best', flow: 'in' },
+  { key: 'shotweek', name: 'Shot of the week', detail: 'Bought by the shop', flow: 'in' }
 ];
 
 /// The sheet this week is written on, started fresh when the week turns over.
@@ -2960,6 +4635,98 @@ export function driverCard(state) {
     mostMiles: most ? most.miles : 0,
     worst: Number(state.worstWreck) || 0,
     champion: Math.max(0, Number(state.championTrophies) || 0),
+    week: Number(state.week) || 0
+  };
+}
+
+// ---- the race day programme at the strip ------------------------------------
+//
+// The programme for a night at the strip: every car that could come down it, with
+// the rival in it, the car it brings, what it comes to on the scales, the cage it
+// carries and the set its rear wheels are pumped to, and the class it runs in. The
+// player's own car is at the top of it. A car over what the class allows is read
+// with what it has to lose, and the bottom carries the class limit and what the
+// night pays.
+
+/// The car a rival of that style brings: one out of the shop, as the programme
+/// names it.
+function rivalCar(style) {
+  const car = CARS.find((entry) => entry.style === style);
+  return car ? car.name : 'A car off the street';
+}
+
+/// What a car of those figures comes to on the scales at the strip, run by a
+/// rival whose tune is `pace` of the player's: a slower car is heavier for it.
+function rivalWeight(stats, pace) {
+  return Math.round(weighStats({
+    topSpeed: stats.topSpeed * (Number(pace) || 1),
+    grip: stats.grip
+  }));
+}
+
+/// Tonight's entries at the strip, on the night that is on: the player's own car
+/// at the top of it, every rival already beaten, the rung of the ladder on, and
+/// the champion when the ladder is cleared under him. Every entry is weighed
+/// against the car being driven, so the programme reads the class on the car out.
+export function programmeSheet(state) {
+  const car = activeCar(state);
+  const id = car.id;
+  const levels = levelsFor(state, id);
+  const stats = carStats(state, id);
+
+  const entries = [{
+    name: PLAYER,
+    car: car.name,
+    weight: carWeight(state, id),
+    cage: levels.cage ?? 0,
+    pressure: pressureFor(state, id),
+    you: true
+  }];
+
+  for (const chapter of beatenRivals(state)) {
+    const race = chapter.race;
+    if (!race || !race.rivalStats) continue;
+
+    entries.push({
+      name: race.rival,
+      car: rivalCar(race.rivalStyle),
+      weight: rivalWeight(race.rivalStats, 1),
+      cage: 0,
+      pressure: 'stock',
+      you: false
+    });
+  }
+
+  const ladder = ladderInfo(state);
+  if (ladder.rung) {
+    entries.push({
+      name: ladder.rung.name,
+      car: rivalCar(ladder.rung.style),
+      weight: rivalWeight(stats, ladder.rung.pace),
+      cage: 0,
+      pressure: 'stock',
+      you: false
+    });
+  }
+
+  const champion = championInfo(state);
+  if (champion.on) {
+    entries.push({
+      name: champion.name,
+      car: rivalCar(champion.style),
+      weight: rivalWeight(stats, champion.pace),
+      cage: 0,
+      pressure: 'stock',
+      you: false
+    });
+  }
+
+  return {
+    entries,
+    limit: CLASS_WEIGHT,
+    // What the night pays: the purse of the rung on the ladder, or the
+    // champion's when the ladder is cleared under him.
+    pays: ladder.rung ? ladder.rung.purse : champion.purse,
     week: Number(state.week) || 0
   };
 }
@@ -3404,4 +5171,274 @@ export function fleetCars(state, live = null) {
       need
     };
   });
+}
+
+
+
+
+// ---- the swap meet in the car park -----------------------------------------
+//
+// Once a week the car park beside the strip holds a swap meet: a lamp over each
+// row of cars for sale, with the car, what its owner wants for it and the parts
+// left on it. The rows are kept in a save of their own, so a car nobody buys is
+// there with its owner the next week, and they fill again with fresh cars when the
+// week turns over.
+
+const SWAP_KEY = 'buzz-motor-sport.swapmeet.v1';
+
+// The night of the week the meet is on, counting Monday as the first.
+export const SWAP_NIGHT = 5;
+
+// How bent the panels are in a car bought off the rows: none of them is straight.
+const SWAP_DENTS = 0.54;
+
+// The parts left on the cars in the rows, in the order they come up. Every car in
+// the rows has been through something, and what it has been through is still on it.
+const SWAP_PARTS = [
+  { key: 'super', name: 'Blower' },
+  { key: 'slicks', name: 'Slicks' },
+  { key: 'tires', name: 'Tyres' },
+  { key: 'cage', name: 'Cage' },
+  { key: 'turbo', name: 'Turbo' },
+  { key: 'brakes', name: 'Brakes' }
+];
+
+// The cars stood in the rows, in the order they are there. None of them is new:
+// every one is a car out of the city with the paint tired on it, and its owner
+// wants what the trade would give for it less the wear on it.
+export const SWAP_CARS = [
+  {
+    id: 'swap-coupe',
+    name: 'Rows Coupe',
+    tag: 'Rows',
+    style: 'coupe',
+    color: 0x4c443c,
+    accent: 0x9a8a62,
+    price: 0,
+    value: 4600,
+    want: 4200,
+    stats: { topSpeed: 45, accel: 10.6, grip: 8.6, brake: 24, handling: 0.93 }
+  },
+  {
+    id: 'swap-lowrider',
+    name: 'Rows Lowrider',
+    tag: 'Rows',
+    style: 'lowrider',
+    color: 0x35544c,
+    accent: 0xb0a184,
+    price: 0,
+    value: 6200,
+    want: 5600,
+    stats: { topSpeed: 49, accel: 11.8, grip: 8.2, brake: 24, handling: 0.95 }
+  },
+  {
+    id: 'swap-muscle',
+    name: 'Rows Muscle',
+    tag: 'Rows',
+    style: 'muscle',
+    color: 0x6e2b26,
+    accent: 0x9a8a6a,
+    price: 0,
+    value: 7400,
+    want: 6800,
+    stats: { topSpeed: 56, accel: 13.2, grip: 8.4, brake: 27, handling: 0.94 }
+  },
+  {
+    id: 'swap-import',
+    name: 'Rows Import',
+    tag: 'Rows',
+    style: 'jdm',
+    color: 0xb9b7ae,
+    accent: 0x9a3a38,
+    price: 0,
+    value: 8600,
+    want: 7600,
+    stats: { topSpeed: 55, accel: 13.6, grip: 10.2, brake: 29, handling: 1.06 }
+  },
+  {
+    id: 'swap-gt',
+    name: 'Rows GT',
+    tag: 'Rows',
+    style: 'gt',
+    color: 0xa85a34,
+    accent: 0x2a2530,
+    price: 0,
+    value: 10400,
+    want: 9200,
+    stats: { topSpeed: 60, accel: 14.8, grip: 9.6, brake: 30, handling: 1 }
+  },
+  {
+    id: 'swap-muscle-two',
+    name: 'Rows Big Block',
+    tag: 'Rows',
+    style: 'muscle',
+    color: 0x2a2530,
+    accent: 0x8a7a58,
+    price: 0,
+    value: 11600,
+    want: 10400,
+    stats: { topSpeed: 62, accel: 14.2, grip: 8.8, brake: 28, handling: 0.9 }
+  }
+];
+
+/// The car stood in the rows for sale, by the id it keeps once it is bought.
+export function swapCar(id) {
+  return SWAP_CARS.find((car) => car.id === id) ?? null;
+}
+
+function loadSwap() {
+  try {
+    const raw = localStorage.getItem(SWAP_KEY);
+    if (raw) {
+      const saved = JSON.parse(raw);
+      if (saved && typeof saved === 'object') return saved;
+    }
+  } catch (error) {
+    // Nothing kept, or nothing this browser can read back.
+  }
+
+  return { week: -1, sold: {} };
+}
+
+function saveSwap(meet) {
+  try {
+    localStorage.setItem(SWAP_KEY, JSON.stringify(meet));
+  } catch (error) {
+    // A full save keeps the meet for this run only.
+  }
+}
+
+/// The week's rows as they stand under the lamps, and which of them have been
+/// sold. A car bought in a week is greyed out in the rows until the week turns.
+function swapWeek(state) {
+  const meet = loadSwap();
+  const week = Number(state.week) || 0;
+
+  if (meet.week === week && meet.sold && typeof meet.sold === 'object') {
+    return { week, sold: meet.sold };
+  }
+
+  const fresh = { week, sold: {} };
+  saveSwap(fresh);
+  return fresh;
+}
+
+/// The meet is on for one night of the week: while the calendar's own night for
+/// it has not been run.
+export function swapOpen(state) {
+  return calendarWeek(state)[SWAP_NIGHT] !== true;
+}
+
+/// The rows at the meet this week: the car, what its owner wants for it and the
+/// part left on it — one of the parts, a little further on as the week turns
+/// over — and whether it has already been sold.
+export function swapRows(state) {
+  const week = swapWeek(state);
+
+  return SWAP_CARS.map((car, index) => {
+    const part = SWAP_PARTS[(index + week.week) % SWAP_PARTS.length];
+    const level = 1 + ((index + week.week) % MAX_LEVEL);
+    const want = Math.round(
+      (car.want * (1 + ((index * 3 + week.week) % 4) * 0.06)) / 50
+    ) * 50;
+
+    return {
+      car,
+      part,
+      level,
+      want,
+      sold: !!week.sold[car.id]
+    };
+  });
+}
+
+/// What is left in the rows: how many cars are still there and what the cheapest
+/// of them is, for the night the meet is on.
+export function swapLeft(state) {
+  const rows = swapRows(state).filter((row) => !row.sold);
+
+  return {
+    left: rows.length,
+    cheapest: rows.length > 0 ? Math.min(...rows.map((row) => row.want)) : 0
+  };
+}
+
+/// A car is paid for at the swap meet: the money comes out of the cash and onto
+/// the week's page, and the car joins the garage as the player's car, with the
+/// dents in it, the paint tired on it and the part left on it bolted on. Returns
+/// the car that came out, or null when the row was sold or the money was not
+/// there for it.
+export function buySwapCar(state, id) {
+  const row = swapRows(state).find((entry) => entry.car.id === id);
+  if (!row || row.sold) return null;
+  if (state.cash < row.want) return null;
+
+  state.cash -= row.want;
+  recordMoney(state, 'swapmeet', row.want);
+
+  state.cars[id] = emptyLevels();
+  state.cars[id][row.part.key] = row.level;
+  state.active = id;
+
+  // It is a car off the rows, not a new one: the panels stay bent in it.
+  if (!state.damage) state.damage = {};
+  state.damage[id] = SWAP_DENTS;
+
+  const week = swapWeek(state);
+  week.sold[id] = true;
+  saveSwap(week);
+
+  saveProgress(state);
+  return row.car;
+}
+
+
+
+
+// ---- the gate at the drive-in ----------------------------------------------
+//
+// A slip to the night's picture at the gate comes to a few dollars: the booth takes
+// it from the car at the head of the queue a moment at a time, and the takings go
+// into the cash and onto the week's page.
+
+export const GATE_SLIP = 8;
+
+/// What a slip to the picture at the gate comes to.
+export function gateSlipPrice() {
+  return GATE_SLIP;
+}
+
+/// The booth takes the money for a slip: the takings come into the cash and onto the
+/// week's page. Returns what was taken.
+export function sellGateSlip(state) {
+  state.cash += GATE_SLIP;
+  recordMoney(state, 'gate', GATE_SLIP);
+  saveProgress(state);
+  return GATE_SLIP;
+}
+
+
+
+
+// ---- the snack bar at the drive-in ----------------------------------------
+//
+// A bag of popcorn at the lit window beside the rows comes to a few dollars, and
+// the takings go into the cash and onto the week's page.
+
+export const POPCORN_PRICE = 4;
+
+/// What a bag of popcorn at the window comes to.
+export function popcornPrice() {
+  return POPCORN_PRICE;
+}
+
+/// The popcorn is bought: the money comes out of the cash and onto the week's page.
+/// Returns what was paid, or 0 when the cash does not reach it.
+export function payPopcorn(state) {
+  if (state.cash < POPCORN_PRICE) return 0;
+
+  state.cash -= POPCORN_PRICE;
+  recordMoney(state, 'snackbar', POPCORN_PRICE);
+  saveProgress(state);
+  return POPCORN_PRICE;
 }

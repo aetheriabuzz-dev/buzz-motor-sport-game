@@ -1,5 +1,6 @@
-// The corner map: the street grid, the route, the checkpoint, the rival and the
-// car you are driving, drawn into a small 2D canvas over the world.
+// The corner map: the street grid, the route, the checkpoint, the rival, the crew
+// out on the road and the car you are driving, drawn into a small 2D canvas over
+// the world. The distance the player has left the crew by is read beside it.
 
 const SPAN = 480;
 
@@ -17,6 +18,13 @@ export class Minimap {
     this.context.scale(ratio, ratio);
 
     document.getElementById('hud').appendChild(this.canvas);
+
+    // How far back the crew is left, read beside the map while they ride with
+    // the player, and away while they are home under the shop door.
+    this.gapEl = document.createElement('div');
+    this.gapEl.className = 'bm-crew-gap';
+    this.gapEl.style.display = 'none';
+    document.getElementById('hud').appendChild(this.gapEl);
   }
 
   world(x, z) {
@@ -24,7 +32,7 @@ export class Minimap {
     return [(x + SPAN / 2) * scale, (z + SPAN / 2) * scale];
   }
 
-  draw({ route, checkpoint, rival, pickup, player, strip }) {
+  draw({ route, checkpoint, rival, pickup, player, strip, crew }) {
     const ctx = this.context;
     const size = this.size;
     ctx.clearRect(0, 0, size, size);
@@ -103,6 +111,23 @@ export class Minimap {
       ctx.stroke();
     }
 
+    // The crew out with the player: a dot each on its place on the road, in the
+    // paint its car wears, dulled while the heat is up or a card is over it.
+    if (crew) {
+      ctx.globalAlpha = crew.dull ? 0.4 : 1;
+      for (const car of crew.cars) {
+        const [x, z] = this.world(car.x, car.z);
+        ctx.fillStyle = car.colour;
+        ctx.beginPath();
+        ctx.arc(x, z, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+
     if (player) {
       const [x, z] = this.world(player.x, player.z);
       ctx.save();
@@ -122,6 +147,15 @@ export class Minimap {
       ctx.lineWidth = 1;
       ctx.stroke();
       ctx.restore();
+    }
+
+    // How far back they have been left, read beside the map, and away with them
+    // home under the shop door.
+    this.gapEl.style.display = crew ? '' : 'none';
+
+    if (crew) {
+      this.gapEl.textContent = `Crew · ${crew.back} m back`;
+      this.gapEl.style.opacity = crew.dull ? '0.45' : '';
     }
   }
 }

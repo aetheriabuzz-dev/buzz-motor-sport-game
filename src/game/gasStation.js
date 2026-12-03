@@ -241,6 +241,15 @@ export class GasStation {
       });
     }
 
+    // The bays beside the pumps a car pulls into: the crew takes one of them
+    // behind the player's own car when they fill up, up at the front of the
+    // apron and facing the pumps.
+    this.bays = PUMPS.map((z) => ({
+      x: GAS_STATION.x + 17,
+      z,
+      heading: -Math.PI / 2
+    }));
+
     // The board over the pumps: what a fill and a set of tyres come to on the
     // night it is, lit and turned out at the strip.
     this.boardCanvas = document.createElement('canvas');

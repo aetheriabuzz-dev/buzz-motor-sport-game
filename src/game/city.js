@@ -65,6 +65,54 @@ export const GAS_STATION = { x: 30, z: -30 };
 /// car can be rolled through it.
 export const CAR_WASH = { x: -30, z: 30 };
 
+/// The motel off the strip, set back across its lot from the road, so a car can
+/// pull in off the strip and stop under the sign.
+export const MOTEL = {
+  x: 90,
+  z: -98,
+  width: 26,
+  depth: 14,
+  height: 8.6,
+  front: -91,
+  frontDepth: 18
+};
+
+// The block the motel stands on, which is kept clear of everything else.
+const MOTEL_BLOCK = { x: 90, z: -90 };
+
+/// The diner on the corner of Crenshaw, set back across its lot from the corner
+/// block so a car can pull up off the road and stop at the counter.
+export const DINER = {
+  x: 150,
+  z: -144,
+  width: 22,
+  depth: 14,
+  height: 7.2,
+  front: -151,
+  frontDepth: 17
+};
+
+// The block the diner stands on, which is kept clear of everything else.
+const DINER_BLOCK = { x: 150, z: -150 };
+
+/// The payphone on the corner of Crenshaw, stood out on the open corner of the
+/// block the diner is on so a car can pull up beside it off the road.
+export const PAYPHONE = { x: 170, z: -170 };
+
+/// The drive-in at the edge of the harbour: the block its screen and its rows of
+/// cars stand on, kept clear of everything else. `screen` is the face the picture
+/// is thrown on, the cars stood nose in before it.
+export const DRIVE_IN = {
+  x: -90,
+  z: -30,
+  screen: -48,
+  width: 30,
+  depth: 34
+};
+
+// The block the drive-in stands on, which is kept clear of everything else.
+const DRIVE_IN_BLOCK = { x: -90, z: -30 };
+
 function skyTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
@@ -316,6 +364,9 @@ export function buildCity(scene) {
       if (Math.abs(cx - DRIFT_LOT.x) < 1 && Math.abs(cz - DRIFT_LOT.z) < 1) continue;
       if (Math.abs(cx - GAS_STATION.x) < 1 && Math.abs(cz - GAS_STATION.z) < 1) continue;
       if (Math.abs(cx - CAR_WASH.x) < 1 && Math.abs(cz - CAR_WASH.z) < 1) continue;
+      if (Math.abs(cx - MOTEL_BLOCK.x) < 1 && Math.abs(cz - MOTEL_BLOCK.z) < 1) continue;
+      if (Math.abs(cx - DINER_BLOCK.x) < 1 && Math.abs(cz - DINER_BLOCK.z) < 1) continue;
+      if (Math.abs(cx - DRIVE_IN_BLOCK.x) < 1 && Math.abs(cz - DRIVE_IN_BLOCK.z) < 1) continue;
 
       const shuffled = cells.slice().sort(() => Math.random() - 0.5);
       const count = 1 + Math.floor(Math.random() * 3);
@@ -419,6 +470,9 @@ export function buildCity(scene) {
       if (Math.abs(cx - DRIFT_LOT.x) < 1 && Math.abs(cz - DRIFT_LOT.z) < 1) continue;
       if (Math.abs(cx - GAS_STATION.x) < 1 && Math.abs(cz - GAS_STATION.z) < 1) continue;
       if (Math.abs(cx - CAR_WASH.x) < 1 && Math.abs(cz - CAR_WASH.z) < 1) continue;
+      if (Math.abs(cx - MOTEL_BLOCK.x) < 1 && Math.abs(cz - MOTEL_BLOCK.z) < 1) continue;
+      if (Math.abs(cx - DINER_BLOCK.x) < 1 && Math.abs(cz - DINER_BLOCK.z) < 1) continue;
+      if (Math.abs(cx - DRIVE_IN_BLOCK.x) < 1 && Math.abs(cz - DRIVE_IN_BLOCK.z) < 1) continue;
 
       for (let i = 0; i < 3; i += 1) {
         const edge = Math.floor(Math.random() * 4);
@@ -509,5 +563,5 @@ export function buildCity(scene) {
     scene.add(gate);
   }
 
-  return { colliders, sky, ground: ground.material, windows };
+  return { colliders, sky, ground: ground.material, windows, lamps: bulbMaterial };
 }

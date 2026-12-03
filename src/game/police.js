@@ -79,6 +79,18 @@ export class Police {
     if (after > before) this.onEvent('heat', { bars: after });
   }
 
+  /// A coffee at the diner takes the edge off it: the city lets go of a little
+  /// of the heat it has on the player, down to what it is already at. Returns
+  /// how many bars it came off.
+  calm(amount) {
+    if (amount <= 0) return 0;
+
+    const before = Math.floor(this.heat + 0.001);
+    this.heat = clamp(this.heat - amount, 0, MAX_HEAT);
+    const after = Math.floor(this.heat + 0.001);
+    return Math.max(0, before - after);
+  }
+
   spawn(count) {
     const stats = this.getStats();
     const player = this.getPlayer();
@@ -370,8 +382,13 @@ export class Police {
       return;
     }
 
+    // In the fog the cruisers only see as far as the road is lit, so a car that
+    // pulls off the road and out of sight is lost far sooner than on a clear
+    // night. The helicopter's light still counts as eyes on the car.
+    const sight = 45 - Math.max(0, Math.min(1, this.surface.mist ?? 0)) * 32;
+
     if (this.spotted) this.escape = 0;
-    else if (nearest > 45) this.escape += dt;
+    else if (nearest > sight) this.escape += dt;
     else this.escape = 0;
 
     if (this.escape >= ESCAPE_TIME) {

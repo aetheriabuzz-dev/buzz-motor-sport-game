@@ -9,7 +9,7 @@
 
 import * as THREE from 'three';
 import { Car, tyreTemp, TYRE_BOIL } from './car.js';
-import { CLASS_WEIGHT } from './progress.js';
+import { CLASS_WEIGHT, weighStats } from './progress.js';
 import { Ghost } from './ghost.js';
 import { buildCar } from './carModel.js';
 import { disposeSceneGraph } from '../scene.js';
@@ -27,6 +27,29 @@ const STAKE = 2000;
 const LINE_UP = 7;
 const RE_ARM = 25;
 
+// The delay box on a car: the longest moment it can hold the car on the green,
+// which is taken off the clock of the run and put onto the reaction off the tree.
+const BOX_MAX = 0.25;
+
+// The crew changing the rear set between the runs: how long a change takes when
+// the crew is fresh, how much longer every change of the night takes as they
+// tire, and what a change under the clock pays into the cash as a bonus.
+const CHANGE = { par: 4.5, tired: 0.9, bonus: 260 };
+
+// The row of floodlights down the quarter mile: where the poles stand on the
+// shoulder, how far apart they are, how tall they are, how far down the strip the
+// row runs from the start line and past the finish, and how far the pool of light
+// under one of them reaches across the road. They come on as the sky darkens and
+// go out again at sunset.
+const LIGHTS = {
+  z: START.z - 13.5,
+  every: 26,
+  pole: 8.6,
+  from: START.x + 18,
+  to: FINISH.x + 44,
+  reach: 9
+};
+
 // How long the money rival waits on the green. A rung of the ladder brings
 // its own, and the one at the top of it leaves sooner than this.
 const RIVAL_LAUNCH = 0.25;
@@ -39,6 +62,14 @@ const TWO_STEP_FALL = 2.6;
 const LAUNCH_KICK = 2.4;
 const BOG_HOLD = 0.35;
 const BOG_TIME = 0.45;
+
+// The scattershield round the clutch: how often a hard launch on a car with
+// nothing round it lets the clutch go on the line, and how long the car is held
+// while it picks up again — a moment of the run that is lost. What is left of
+// that chance with the shield on the bellhousing is read off the car.
+const CLUTCH_LET = 0.3;
+const CLUTCH_TIME = 0.5;
+const CLUTCH_LEVELS = 5;
 
 // The pro tree: all three ambers drop together and the green comes a moment
 // later, so there is no countdown to follow and the launch is read off the green.
@@ -68,10 +99,25 @@ const BOX_ROLL = 0.16;
 const LINE_HEAT = 0.34;
 const BURNOUT_SMOKE = 0.08;
 
+// The line lock on the front brakes: how much quicker the rubber warms in the
+// box with a level of it fitted, and how many levels are on a car at most.
+const LOCK_WARM = 0.16;
+const LOCK_LEVELS = 5;
+
+// The rev limiter: how much of the heat a burnout in the box puts into the rear
+// set each level of it holds off, and how many levels are on a car at most.
+const LIMITER_HOLD = 0.1;
+const LIMITER_LEVELS = 5;
+
 // The revs the crew chief calls the two-step to be let off at, as a part of the
 // chip, and how far off that call a launch is still on the number of it.
 const CHIEF_REVS = 0.85;
 const CHIEF_BAND = 0.08;
+
+// A perfect light on the line: a green left within a few hundredths of it, and
+// the small bonus it pays into the cash and onto the week's ledger.
+export const PERFECT_LIGHT = 0.04;
+export const PERFECT_PAY = 250;
 
 // How long the car is stood on the line before the crew chief reads its set-up
 // out on the radio: what it comes to on the scales, the cage it carries and what
@@ -126,7 +172,7 @@ const ARROW_EVERY = 24;
 
 // The timing tower beside the finish line: where it stands, how tall its legs
 // are, and where the clock on its face sits and how big it is.
-const TOWER = {
+export const TOWER = {
   x: FINISH.x + 9,
   legY: 11.6,
   y: 14,
@@ -171,6 +217,18 @@ const RUNS = {
   height: 4.6
 };
 const RUNS_KEPT = 5;
+
+// The board of the grudge ladder under the timing tower, beside the board of the
+// last five runs: where it stands, how big its face is, and how many rungs of the
+// ladder it carries.
+const LADDER_BOARD = {
+  x: RUNS.x,
+  z: START.z - 15.8,
+  y: 5.4,
+  width: RUNS.width,
+  height: RUNS.height
+};
+const LADDER_ROWS = 8;
 
 // The marshal on the line at the strip: where he stands on the shoulder beside
 // the start line, how long he waves a car off for, and how much of the panels
@@ -275,6 +333,24 @@ const ROLL = { speed: 14, limit: 30, across: 4 };
 // it nose in, and it fills as the grandstand does.
 const PARK = { x: START.x + 14, z: START.z - 18, bays: 6, bay: 4.6, depth: 8 };
 
+// The car park itself, where the swap meet stands on its night of the week.
+export const STRIP_PARK = PARK;
+
+// The ticket booth at the gate: where it stands beside the access road to the
+// strip, what a slip to the night's racing costs, how long it is before another
+// spectator comes to the window, how many are sold a slip in a night, and how
+// much slower the slips sell on a wet night. A night nobody comes to leaves the
+// booth dark.
+const GATE = {
+  x: START.x - 12,
+  z: START.z - 9,
+  price: 8,
+  every: 2.6,
+  all: 40,
+  wet: 1.9,
+  reach: 120
+};
+
 // What the crowd came in, bay by bay.
 const PARK_STYLES = ['coupe', 'lowrider', 'muscle', 'jdm', 'gt', 'coupe'];
 const PARK_COLOURS = [0x2f6f8a, 0x8a4a2f, 0x5a5a66, 0x0f7b6c, 0x8a2f4a, 0x6b4a8a];
@@ -314,6 +390,12 @@ const TYRES = { x: START.x + 70, z: START.z + 16, price: 900, hold: 1 };
 // straight out of the shop, and the passes in it are fewer for it.
 export const PART_WORN = { price: 520, tread: 0.65 };
 
+// The rack of tyres beside the start line: where it stands on the shoulder, how
+// far off it a car is stood for a set to come off it, and how long one is stood
+// beside it. One fresh set and one part-worn set are bought full at the tyre
+// trailer, and a set that lets go at the line comes off it where the car stands.
+const RACK = { x: START.x + 6, z: START.z + 13, reach: 6.5, hold: 1 };
+
 // The pressure board beside the tyre trailer: where it stands on the shoulder,
 // how far off it a car is stood for the pressures of its rear set to be read
 // there, and how long one is stood beside it for the board to be written again.
@@ -333,6 +415,28 @@ const PRESSURE_PSI = { soft: 22, stock: 26, hard: 30 };
 // is under what the class allows.
 const TECH = { x: START.x + 5.6, z: START.z - 12.6, reach: 9, hold: 0.5, limit: CLASS_WEIGHT };
 
+// The dip of the tank at the line before a run: what has to be left in the tank
+// for it to pass, and how the fuel in it reads off the hydrometer. A car on race
+// fuel is let on with a little more pull off the green and a little off the top
+// end, and a tank without a quarter in it fails the dip and is sent back to the
+// pumps to be filled before it runs.
+const DIP = { low: 0.25 };
+
+// The line of cars waiting for the inspector on the shoulder beside the start
+// line: where the first of them pulls up, how far apart the rest stand nose to
+// tail behind it, and how long the inspector is stood over each of them before it
+// is waved on down the strip.
+const TECH_QUEUE = { x: START.x + 22, z: START.z + 8, gap: 5.2, hold: 0.55 };
+
+// The car each rival of a style brings down the line, as the card names it.
+const LINE_CARS = {
+  coupe: 'The coupe',
+  muscle: 'The muscle car',
+  lowrider: 'The lowrider',
+  jdm: 'The coupe from Japan',
+  hyper: 'The hypercar'
+};
+
 // The spare set in the boot: how long the car has to be stood where it is before
 // the spare is put on the tyre that let go.
 const SPARE = { hold: 1.2 };
@@ -350,7 +454,7 @@ const BLANKET = {
 
 // The way back: out past the finish line and the photographer, round the back of
 // the strip along the shoulders and in again onto the start line.
-const RETURN_ROAD = [
+export const RETURN_ROAD = [
   { x: FINISH.x + 32, z: START.z },
   { x: FINISH.x + 56, z: START.z - 8 },
   { x: FINISH.x + 58, z: START.z - 24 },
@@ -538,7 +642,7 @@ function returnArrowTexture() {
 }
 
 export class DragStrip {
-  constructor({ scene, colliders, limit, surface, getPlayer, getStats, getControl, getLadder, getWind, getBest, getMile, getMileGaps, getBracket, getTrap, getDialIn, getTestNight, getSealed, getWeight, getCorners, getPressure, getCage, getProTree, getSixty, getChampion, getDark, getMatch, getCarName, getQueue, getLine, getBeaten, emitSmoke, onCall, onWave, onTech, onChiefSetup, onBet, onBales, onLane, onBlow, onTyres, onSpare, onBlankets, onBoil, onCook, onResult }) {
+  constructor({ scene, colliders, limit, surface, getPlayer, getStats, getControl, getLadder, getWind, getBest, getMile, getMileGaps, getBracket, getTrap, getDialIn, getTestNight, getSealed, getFuel, getWeight, getCorners, getPressure, getCage, getProTree, getSixty, getChampion, getDark, getMatch, getGrudge, getNight, getCarName, getQueue, getLine, getBeaten, emitSmoke, onCall, onLast, onWave, onTech, onChiefSetup, onChiefRival, onBet, onBales, onLane, onBlow, onTyres, onSpare, onRack, onGate, onBlankets, onBoil, onCook, onClutch, onResult }) {
     this.scene = scene;
     this.colliders = colliders;
     this.limit = limit;
@@ -556,6 +660,7 @@ export class DragStrip {
     this.getDialIn = getDialIn;
     this.getTestNight = getTestNight;
     this.getSealed = getSealed;
+    this.getFuel = getFuel;
     this.getWeight = getWeight;
     this.getCorners = getCorners;
     this.getPressure = getPressure;
@@ -565,24 +670,31 @@ export class DragStrip {
     this.getChampion = getChampion;
     this.getDark = getDark;
     this.getMatch = getMatch;
+    this.getGrudge = getGrudge;
+    this.getNight = getNight;
     this.getCarName = getCarName;
     this.getQueue = getQueue;
     this.getLine = getLine;
     this.getBeaten = getBeaten;
     this.emitSmoke = emitSmoke;
     this.onCall = onCall;
+    this.onLast = onLast;
     this.onWave = onWave;
     this.onTech = onTech;
     this.onChiefSetup = onChiefSetup;
+    this.onChiefRival = onChiefRival;
     this.onBet = onBet;
     this.onBales = onBales;
     this.onLane = onLane;
     this.onBlow = onBlow;
     this.onTyres = onTyres;
     this.onSpare = onSpare;
+    this.onRack = onRack;
+    this.onGate = onGate;
     this.onBlankets = onBlankets;
     this.onBoil = onBoil;
     this.onCook = onCook;
+    this.onClutch = onClutch;
     this.onResult = onResult;
 
     this.state = 'idle';
@@ -617,6 +729,11 @@ export class DragStrip {
     this.rivalLabel = 'The rival';
     this.glint = 0;
 
+    // The last-run light on the tower: whether the night's last run has been
+    // made and the strip is closed by it, and the bulb that is lit for it.
+    this.lastRunOn = null;
+    this.lastBulb = null;
+
     // The last five quarter miles run at the strip, the newest at the top of the
     // board under the tower, and how long it is flashing for a new best.
     this.runs = [];
@@ -650,6 +767,11 @@ export class DragStrip {
     this.bogged = false;
     this.bog = 0;
 
+    // The clutch on the line: whether it let go on the green, and how long the
+    // car is held while it picks up again — a moment of the run lost.
+    this.clutchLet = false;
+    this.clutch = 0;
+
     // The photographer's flash, going as a good run comes through the line.
     this.flashTime = 0;
 
@@ -663,8 +785,16 @@ export class DragStrip {
     this.fouled = null;
 
     // Whether the crew chief has already read the car's set-up out on the radio
-    // for the run that is on the line.
+    // for the run that is on the line, and the set-up of the car in the other
+    // lane of it.
     this.setupCalled = false;
+    this.rivalSetupCalled = false;
+
+    // The line of cars waiting for the inspector: nothing is read on the card
+    // for them until the car comes to the line on a race night.
+    this.techHead = null;
+    this.techWait = 0;
+    this.lineHold = 0;
 
     // The speed each lane went through the trap at, and how long the trap's own
     // light is going for a pass over the limit.
@@ -690,6 +820,13 @@ export class DragStrip {
 
     // The match race: two runs back to back against a rival already beaten.
     this.match = null;
+
+    // The grudge night: one run against a rival called out, with money on it.
+    this.grudge = null;
+
+    // A rival called out from the payphone on Crenshaw, waited on at the line:
+    // one run for him, with nothing staked on it.
+    this.called = null;
 
     // The return road past the finish line, the line a car that has just run is
     // taken round to the start on, and the small arrows down it.
@@ -770,6 +907,43 @@ export class DragStrip {
     this.tyreHold = 0;
     this.spareHold = 0;
 
+    // The rack of tyres beside the start line: whether a fresh set is stood on
+    // its top rail and a part-worn one under it, how long a car that has let a
+    // set go has been stood beside it, and the two sets on it.
+    this.rackFresh = true;
+    this.rackPart = true;
+    this.rackHold = 0;
+    this.rackFreshStack = null;
+    this.rackPartStack = null;
+
+    // The floodlights down the quarter mile: how far on they are, the lamp head
+    // on each pole and the pool of light it throws on the road, dark until the
+    // sky does and out again at sunset.
+    this.lightLevel = null;
+    this.lampMaterial = null;
+    this.poolMaterial = null;
+    this.lampLit = new THREE.Color(0xfff0c0);
+    this.lampDark = new THREE.Color(0x3a3442);
+
+    // The ticket booth at the gate: whether it is open on a race night, how many
+    // slips have been sold to the night's racing, how long until the next
+    // spectator comes to the window, and the window, lamp and sign on it.
+    this.gateOpen = false;
+    this.gateSold = 0;
+    this.gateTimer = 0;
+    this.gateWindowMaterial = null;
+    this.gateLampMaterial = null;
+    this.gateSignMaterial = null;
+
+    // The crew changing the rear set between the runs: whether they are on it,
+    // how long they have been over it, how long this one is taking, how many of
+    // them the night has taken, and what the last one took.
+    this.changeOn = false;
+    this.changeClock = 0;
+    this.changeTarget = 0;
+    this.changeCount = 0;
+    this.changeTime = 0;
+
     // The pressure board beside the trailer: what the last car stood beside it had
     // its rear set pumped to, and how long one has been stood there for it to be
     // read and the board written again.
@@ -782,6 +956,14 @@ export class DragStrip {
     this.techHold = 0;
     this.techShown = null;
     this.techRefused = false;
+
+    // The line of cars waiting for the inspector: the car at the head of it that
+    // the card reads while the car on the line is held for them, and how long
+    // the line has been stood still since the car before was waved on.
+    this.techQueue = [];
+    this.techHead = null;
+    this.techWait = 0;
+    this.lineHold = 0;
 
     // The scales beside the start line: what the last car on them came to, what
     // was on each of its four corners, and how long one has been stood on the pad
@@ -1204,13 +1386,20 @@ export class DragStrip {
     this.buildLane();
     this.buildPark();
     this.buildTyres();
+    this.buildRack();
+    this.buildLights();
+    this.buildGate();
     this.buildPressureBoard();
     this.buildTechCard();
+    this.buildTechQueue();
     this.buildBlankets();
     this.buildBeams();
     this.buildScales();
     this.buildTower();
+    // The bulb on the tower reads the night that is on as the strip is built.
+    this.updateLastRun();
     this.buildRuns();
+    this.buildGrudgeLadder();
     this.buildMarshal();
     this.buildStand();
     this.buildStage();
@@ -1955,7 +2144,53 @@ export class DragStrip {
     mount.position.set(TOWER.x - 0.4, TOWER.y - TOWER.height / 2 - 0.35, START.z);
     this.scene.add(mount);
 
+    // One bulb on top of the tower for the night's last run: dark until the
+    // strip's passes are used up, and lit for the last of them until the strip
+    // opens again on the next night.
+    const stem = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.07, 0.1, 0.42, 8),
+      legMaterial
+    );
+    stem.position.set(TOWER.x, TOWER.y + TOWER.height / 2 + 0.5,
+      START.z - TOWER.width / 2 + 0.7);
+    this.scene.add(stem);
+
+    this.lastBulb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.3, 12, 10),
+      new THREE.MeshBasicMaterial({ color: 0x241c2a })
+    );
+    this.lastBulb.userData.on = 0xffb03d;
+    this.lastBulb.position.set(TOWER.x, TOWER.y + TOWER.height / 2 + 0.92,
+      START.z - TOWER.width / 2 + 0.7);
+    this.scene.add(this.lastBulb);
+
     this.drawTower();
+  }
+
+  /// The last-run light on the tower: once every pass of the night has been
+  /// made, the bulb on the tower is lit for the last of them and the strip takes
+  /// no more cars until it opens again on the next night, when the bulb goes out.
+  updateLastRun() {
+    const night = this.getNight ? this.getNight() : null;
+    const closed = !!(night && night.closed);
+
+    if (closed === this.lastRunOn) return;
+
+    this.lastRunOn = closed;
+
+    // The night the last run was made on is over: the slips sold at the gate
+    // are done with, the bank is left to empty again, and the crew starts the
+    // next night fresh over the first change.
+    if (!closed) {
+      this.gateSold = 0;
+      this.changeCount = 0;
+    }
+
+    if (!this.lastBulb) return;
+
+    this.lastBulb.material.color.setHex(closed
+      ? this.lastBulb.userData.on
+      : 0x241c2a);
   }
 
   /// The clock on the face of the tower reads the last run as it came through
@@ -2111,6 +2346,170 @@ export class DragStrip {
     this.scene.add(lamp);
 
     this.drawRuns();
+  }
+
+  /// The board of the grudge ladder under the timing tower: a lit board on two
+  /// posts beside the board of the last five runs, with a face turned back up the
+  /// strip to the start line and a second face turned the other way, so the whole
+  /// ladder is read from the start line and from the shut-down road.
+  buildGrudgeLadder() {
+    const postMaterial = new THREE.MeshStandardMaterial({ color: 0x241f2c, roughness: 0.85 });
+    const postHeight = LADDER_BOARD.y - LADDER_BOARD.height / 2;
+
+    for (const side of [-1, 1]) {
+      const post = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.16, 0.22, postHeight, 8),
+        postMaterial
+      );
+      post.position.set(
+        LADDER_BOARD.x + 0.2,
+        postHeight / 2,
+        LADDER_BOARD.z + side * (LADDER_BOARD.width / 2 - 0.6)
+      );
+      this.scene.add(post);
+    }
+
+    this.grudgeCanvas = document.createElement('canvas');
+    this.grudgeCanvas.width = 512;
+    this.grudgeCanvas.height = 448;
+
+    this.grudgeTexture = new THREE.CanvasTexture(this.grudgeCanvas);
+    this.grudgeTexture.colorSpace = THREE.SRGBColorSpace;
+
+    // A backing between the two faces, so the board is seen edge-on from above.
+    const backing = new THREE.Mesh(
+      new THREE.BoxGeometry(0.34, LADDER_BOARD.height + 0.3, LADDER_BOARD.width + 0.3),
+      new THREE.MeshStandardMaterial({ color: 0x1a1424, roughness: 0.8 })
+    );
+    backing.position.set(LADDER_BOARD.x + 0.18, LADDER_BOARD.y, LADDER_BOARD.z);
+    this.scene.add(backing);
+
+    const material = new THREE.MeshBasicMaterial({ map: this.grudgeTexture });
+
+    for (const [offset, turn] of [[0, -Math.PI / 2], [0.36, Math.PI / 2]]) {
+      const face = new THREE.Mesh(
+        new THREE.PlaneGeometry(LADDER_BOARD.width, LADDER_BOARD.height),
+        material
+      );
+      face.position.set(LADDER_BOARD.x + offset, LADDER_BOARD.y, LADDER_BOARD.z);
+      face.rotation.y = turn;
+      this.scene.add(face);
+    }
+
+    // The lamp over it, so the whole ladder is read lit from the line.
+    const lamp = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.18, LADDER_BOARD.width),
+      new THREE.MeshBasicMaterial({ color: 0xfff0c0 })
+    );
+    lamp.position.set(
+      LADDER_BOARD.x + 0.2,
+      LADDER_BOARD.y + LADDER_BOARD.height / 2 + 0.3,
+      LADDER_BOARD.z
+    );
+    this.scene.add(lamp);
+
+    this.drawGrudgeLadder();
+  }
+
+  /// The board of the grudge ladder under the timing tower reads every rung of
+  /// it: the rival called out for the rung and the stake on the line with it, the
+  /// rung on now lit gold and the rungs already taken greyed out, under what the
+  /// top of the ladder pays for the run on it.
+  drawGrudgeLadder() {
+    const ctx = this.grudgeCanvas.getContext('2d');
+    const w = this.grudgeCanvas.width;
+    const h = this.grudgeCanvas.height;
+    const ladder = this.getGrudge ? this.getGrudge() : null;
+    const stakes = ladder && Array.isArray(ladder.stakes) ? ladder.stakes : [];
+    const rows = stakes.slice(0, LADDER_ROWS);
+
+    ctx.fillStyle = '#120c1c';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.strokeStyle = 'rgba(255, 194, 61, 0.85)';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(5, 5, w - 10, h - 10);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffd479';
+    ctx.font = '800 34px -apple-system, system-ui, sans-serif';
+    ctx.fillText('THE GRUDGE LADDER', w / 2, 44);
+
+    ctx.strokeStyle = 'rgba(255, 194, 61, 0.3)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(30, 76);
+    ctx.lineTo(w - 30, 76);
+    ctx.stroke();
+
+    if (!ladder || rows.length === 0) {
+      ctx.fillStyle = 'rgba(247, 241, 255, 0.45)';
+      ctx.font = '600 26px -apple-system, system-ui, sans-serif';
+      ctx.fillText('Nobody has been called out yet', w / 2, h / 2);
+      this.grudgeTexture.needsUpdate = true;
+      return;
+    }
+
+    rows.forEach((entry, index) => {
+      const y = 114 + index * 40;
+      const on = !!ladder.rung && ladder.rung.index === index;
+      const taken = !!entry.taken;
+      const quiet = taken || (!on && ladder.taken > index);
+
+      // The rung, from the bottom of the ladder up.
+      ctx.textAlign = 'left';
+      ctx.fillStyle = on ? '#ffd479' : quiet
+        ? 'rgba(247, 241, 255, 0.3)' : 'rgba(247, 241, 255, 0.62)';
+      ctx.font = on
+        ? '800 22px -apple-system, system-ui, sans-serif'
+        : '700 22px -apple-system, system-ui, sans-serif';
+      ctx.fillText(`Rung ${index + 1}`, 30, y);
+
+      // Who is called out for it.
+      ctx.fillStyle = on ? '#ffe9b8' : quiet
+        ? 'rgba(247, 241, 255, 0.3)' : 'rgba(247, 241, 255, 0.75)';
+      ctx.font = '600 22px -apple-system, system-ui, sans-serif';
+      ctx.fillText(entry.name, 150, y);
+
+      // And the stake on the line with him.
+      ctx.textAlign = 'right';
+      ctx.fillStyle = on ? '#ffd479' : quiet
+        ? 'rgba(247, 241, 255, 0.3)' : 'rgba(247, 241, 255, 0.62)';
+      ctx.font = on
+        ? '800 24px -apple-system, system-ui, sans-serif'
+        : '700 22px -apple-system, system-ui, sans-serif';
+      ctx.fillText(`$${Math.round(entry.stake).toLocaleString('en-US')}`, w - 30, y);
+    });
+
+    // Whether the ladder is cleared, with nothing left to call out on it.
+    if (!ladder.rung) {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffd479';
+      ctx.font = '700 24px -apple-system, system-ui, sans-serif';
+      ctx.fillText('The ladder is cleared', w / 2, 114 + rows.length * 40 + 6);
+    }
+
+    // What the top of the ladder pays for the run on it.
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(247, 241, 255, 0.55)';
+    ctx.font = '600 24px -apple-system, system-ui, sans-serif';
+    ctx.fillText('The top of it pays', 30, h - 74);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#ffd479';
+    ctx.font = '800 30px -apple-system, system-ui, sans-serif';
+    ctx.fillText(`$${Math.round(ladder.pays || 0).toLocaleString('en-US')}`, w - 30, h - 74);
+
+    // Which rung of it is on, or that the ladder is not run tonight.
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(247, 241, 255, 0.42)';
+    ctx.font = '600 22px -apple-system, system-ui, sans-serif';
+    ctx.fillText(ladder.night
+      ? `Rung ${ladder.taken + 1} of ${ladder.total} is on`
+      : 'The ladder is not run tonight', 30, h - 32);
+
+    this.grudgeTexture.needsUpdate = true;
   }
 
   /// The board of the last five runs reads the clock of each of them and the car
@@ -2762,6 +3161,333 @@ export class DragStrip {
     }
   }
 
+  /// The rack of tyres beside the start line: two shelves on their posts with a
+  /// fresh set stood on the top one and a part-worn set on the one under it,
+  /// both bought full at the tyre trailer. It is in the world, so the rack is
+  /// read from the line, and it reads empty once a set has come off it.
+  buildRack() {
+    const group = new THREE.Group();
+    group.position.set(RACK.x, 0, RACK.z);
+    this.scene.add(group);
+
+    const frame = new THREE.MeshStandardMaterial({ color: 0x2a2434, roughness: 0.85 });
+    const rubber = new THREE.MeshStandardMaterial({ color: 0x14121a, roughness: 0.95 });
+    const scuffed = new THREE.MeshStandardMaterial({ color: 0x35303c, roughness: 1 });
+    const tyreGeometry = new THREE.TorusGeometry(0.42, 0.16, 8, 14);
+
+    // The posts either end of it, standing on the shoulder beside the line.
+    for (const x of [-2.4, 2.4]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.26, 3.1, 0.26), frame);
+      post.position.set(x, 1.55, 0);
+      group.add(post);
+    }
+
+    // The two sets hung on it, each of them read as a wheel from the line.
+    this.rackFreshStack = new THREE.Group();
+    this.rackPartStack = new THREE.Group();
+    group.add(this.rackFreshStack);
+    group.add(this.rackPartStack);
+
+    for (const [y, stack, material] of [
+      [2.1, this.rackFreshStack, rubber],
+      [1, this.rackPartStack, scuffed]
+    ]) {
+      const shelf = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.16, 1.4), frame);
+      shelf.position.set(0, y, 0);
+      group.add(shelf);
+
+      for (const x of [-1.75, -0.6, 0.6, 1.75]) {
+        const tyre = new THREE.Mesh(tyreGeometry, material);
+        // Laid flat on the shelf, four of them in a row.
+        tyre.rotation.x = Math.PI / 2;
+        tyre.position.set(x, y + 0.24, 0);
+        stack.add(tyre);
+      }
+    }
+
+    this.applyRack();
+  }
+
+  /// The row of floodlights down the quarter mile: a pole on the shoulder at
+  /// every stretch of it, with a lamp head over the road and the pool of light
+  /// it throws, so the road, the boards and the shut-down road are lit by them.
+  /// The lamps are in the world, so the strip is seen lit from the access road
+  /// as well as from the line.
+  buildLights() {
+    const poleMaterial = new THREE.MeshStandardMaterial({
+      color: 0x241f2c, roughness: 0.8, metalness: 0.3
+    });
+
+    // The lamp head, dark until the sky does, and the pool it throws on the road.
+    this.lampMaterial = new THREE.MeshBasicMaterial({ color: 0x3a3442 });
+    this.poolMaterial = new THREE.MeshBasicMaterial({
+      color: 0xffe6ae, transparent: true, opacity: 0, depthWrite: false
+    });
+
+    const poleGeometry = new THREE.CylinderGeometry(0.2, 0.3, LIGHTS.pole, 8);
+    const headGeometry = new THREE.BoxGeometry(1.6, 0.5, 2.4);
+    const lampGeometry = new THREE.BoxGeometry(2.2, 0.24, 1.2);
+    const poolGeometry = new THREE.PlaneGeometry(LIGHTS.reach * 2, LIGHTS.reach * 2);
+
+    for (let x = LIGHTS.from; x <= LIGHTS.to; x += LIGHTS.every) {
+      const pole = new THREE.Mesh(poleGeometry, poleMaterial);
+      pole.position.set(x, LIGHTS.pole / 2, LIGHTS.z);
+      this.scene.add(pole);
+
+      // The head on top of it, turned down over the road with the lamp under it.
+      const head = new THREE.Mesh(headGeometry, poleMaterial);
+      head.position.set(x, LIGHTS.pole + 0.1, LIGHTS.z + 1.8);
+      head.rotation.x = -0.3;
+      this.scene.add(head);
+
+      const lamp = new THREE.Mesh(lampGeometry, this.lampMaterial);
+      lamp.position.set(x, LIGHTS.pole - 0.1, LIGHTS.z + 2.7);
+      this.scene.add(lamp);
+
+      // The pool of light it throws across the road under it.
+      const pool = new THREE.Mesh(poolGeometry, this.poolMaterial);
+      pool.rotation.x = -Math.PI / 2;
+      pool.position.set(x, 0.035, LIGHTS.z + 7.4);
+      this.scene.add(pool);
+    }
+  }
+
+  /// The floodlights down the quarter mile come on as the sky darkens and go out
+  /// again at sunset: the lamp heads light with the dark, and the pool of light
+  /// each of them throws across the road with them.
+  updateLights() {
+    const dark = this.getDark ? Math.max(0, Math.min(1, this.getDark())) : 0;
+    const level = Math.max(0, Math.min(1, (dark - 0.2) / 0.45));
+
+    if (this.lightLevel !== null && Math.abs(level - this.lightLevel) < 0.004) return;
+
+    this.lightLevel = level;
+    if (!this.lampMaterial) return;
+
+    this.lampMaterial.color.copy(this.lampDark).lerp(this.lampLit, level);
+    this.poolMaterial.opacity = 0.34 * level;
+  }
+
+  /// The ticket booth at the gate: a lit booth beside the access road to the
+  /// strip with a window, a counter and a lamp over it, and the sign of what a
+  /// slip to the night's racing comes to. It is in the world, so the booth is
+  /// read on the way in as well as from the line.
+  buildGate() {
+    const group = new THREE.Group();
+    group.position.set(GATE.x, 0, GATE.z);
+    this.scene.add(group);
+
+    const shell = new THREE.MeshStandardMaterial({ color: 0x2a2434, roughness: 0.85 });
+    const trim = new THREE.MeshStandardMaterial({ color: 0x3a3048, roughness: 0.8 });
+
+    // The booth itself, with the counter across the front of it.
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.6, 2.4), shell);
+    cabin.position.y = 1.3;
+    group.add(cabin);
+
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.22, 0.7), trim);
+    counter.position.set(0, 1.2, 1.5);
+    group.add(counter);
+
+    // The roof over it, and the lamp on the front of it.
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.26, 2.9), trim);
+    roof.position.y = 2.75;
+    group.add(roof);
+
+    this.gateWindowMaterial = new THREE.MeshBasicMaterial({ color: 0x2a2434 });
+    const window = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1), this.gateWindowMaterial);
+    window.position.set(0, 1.95, 1.21);
+    group.add(window);
+
+    this.gateLampMaterial = new THREE.MeshBasicMaterial({ color: 0x2a2434 });
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.22, 0.3), this.gateLampMaterial);
+    lamp.position.set(0, 2.72, 1.42);
+    group.add(lamp);
+
+    // The sign over the roof: what a slip for the night comes to.
+    this.gateCanvas = document.createElement('canvas');
+    this.gateCanvas.width = 256;
+    this.gateCanvas.height = 96;
+
+    const texture = new THREE.CanvasTexture(this.gateCanvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    this.drawGateSign();
+
+    this.gateSignMaterial = new THREE.MeshBasicMaterial({ map: texture, color: 0x3a3442 });
+
+    const backing = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 1, 0.16),
+      new THREE.MeshStandardMaterial({ color: 0x241f2c, roughness: 0.85 })
+    );
+    backing.position.set(0, 3.45, 0.3);
+    group.add(backing);
+
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.4, 0.9),
+      this.gateSignMaterial
+    );
+    sign.position.set(0, 3.45, 0.4);
+    group.add(sign);
+
+    this.applyGate();
+  }
+
+  /// The sign over the booth: a slip to the night's racing, and what one of
+  /// them comes to at the gate.
+  drawGateSign() {
+    const ctx = this.gateCanvas.getContext('2d');
+
+    ctx.fillStyle = '#120c1c';
+    ctx.fillRect(0, 0, 256, 96);
+
+    ctx.strokeStyle = 'rgba(255, 194, 61, 0.8)';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(6, 6, 244, 84);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffd479';
+    ctx.font = 'bold 30px -apple-system, system-ui, sans-serif';
+    ctx.fillText('SLIPS', 128, 38);
+
+    ctx.fillStyle = '#f7f1ff';
+    ctx.font = 'bold 32px -apple-system, system-ui, sans-serif';
+    ctx.fillText(`$${GATE.price}`, 128, 76);
+  }
+
+  /// The booth is lit while the gate is open on a race night and dark on a night
+  /// nobody comes to, so the gate is read open from the way in.
+  applyGate() {
+    const open = this.gateOpen;
+
+    if (this.gateWindowMaterial) {
+      this.gateWindowMaterial.color.setHex(open ? 0xffe9b8 : 0x2a2434);
+    }
+    if (this.gateLampMaterial) {
+      this.gateLampMaterial.color.setHex(open ? 0xfff0c0 : 0x2a2434);
+    }
+    if (this.gateSignMaterial) {
+      this.gateSignMaterial.color.setHex(open ? 0xffffff : 0x3a3442);
+    }
+  }
+
+  /// The gate sells slips to the night's racing: a spectator comes to the
+  /// window every few seconds on a race night and pays a small entry, which goes
+  /// into the cash and onto the week's ledger, and the bank fills with them. A
+  /// wet night sells fewer, and a night nobody comes to leaves the booth dark.
+  updateGate(dt) {
+    const test = this.getTestNight ? this.getTestNight() : null;
+    const open = !(test && test.on);
+
+    if (open !== this.gateOpen) {
+      this.gateOpen = open;
+      this.applyGate();
+    }
+
+    if (!open || this.gateSold >= GATE.all) {
+      this.gateTimer = 0;
+      return;
+    }
+
+    // The booth sells while the player is at the strip: the gate is only open to
+    // a night that is being stood at.
+    const player = this.getPlayer();
+    const away = Math.hypot(player.position.x - START.x, player.position.z - START.z);
+    if (away > GATE.reach) {
+      this.gateTimer = 0;
+      return;
+    }
+
+    const wet = Math.max(0, Math.min(1, this.surface.wet ?? 0));
+    this.gateTimer += dt;
+    if (this.gateTimer < GATE.every * (1 + wet * GATE.wet)) return;
+
+    this.gateTimer = 0;
+    this.gateSold += 1;
+    if (this.onGate) this.onGate(GATE.price);
+  }
+
+  /// The crew changes the rear set between the runs, against a clock: a change
+  /// under the clock is a quick one and pays a small bonus into the cash, and the
+  /// set is fresh on the car when they are done. A crew that has already done a
+  /// few changes in the night takes longer over the next one.
+  beginChange() {
+    if (this.changeOn) return;
+
+    this.changeOn = true;
+    this.changeClock = 0;
+    this.changeTarget = CHANGE.par + this.changeCount * CHANGE.tired;
+    this.changeCount += 1;
+  }
+
+  /// The clock runs out over the crew's change of the rear set: the set is fresh
+  /// when they are done with it, and what the change took is read on the board
+  /// beside the timing tower. A change over the clock is no bonus.
+  updateChange(dt) {
+    if (!this.changeOn) return;
+
+    this.changeClock += dt;
+    if (this.changeClock < this.changeTarget) return;
+
+    const time = this.changeClock;
+    const quick = this.changeTarget <= CHANGE.par + 0.001;
+
+    this.changeOn = false;
+    this.changeTime = time;
+    this.getPlayer().setTyres(1);
+
+    this.drawBoard();
+    if (this.onChange) this.onChange(time, quick, CHANGE.bonus);
+  }
+
+  /// What is stood on the rack is hung on it, so a rail that has been emptied
+  /// is read from the line as an empty rail.
+  applyRack() {
+    if (this.rackFreshStack) this.rackFreshStack.visible = this.rackFresh;
+    if (this.rackPartStack) this.rackPartStack.visible = this.rackPart;
+  }
+
+  /// A set bought at the tyre trailer is stood on the rack at the line, a fresh
+  /// one on the top rail or the part-worn one under it, so another set can come
+  /// off it there without the drive back down the strip to the trailer.
+  fillRack(fresh) {
+    if (fresh) this.rackFresh = true;
+    else this.rackPart = true;
+
+    this.applyRack();
+  }
+
+  /// A set comes off the rack where the car stands, with a moment's work rather
+  /// than the drive to the trailer: a rear set that has let go is fitted with the
+  /// fresh one off the top of the rack, or the part-worn one under it where the
+  /// top of it is already empty. The rack is read from the line as empty until
+  /// another set is bought for it.
+  rackFit(dt, player, roaming) {
+    if (!roaming || player.tyres >= BLOW.fresh
+        || (!this.rackFresh && !this.rackPart) || Math.abs(player.speed) > 2) {
+      this.rackHold = 0;
+      return;
+    }
+
+    const away = Math.hypot(player.position.x - RACK.x, player.position.z - RACK.z);
+    if (away > RACK.reach) {
+      this.rackHold = 0;
+      return;
+    }
+
+    this.rackHold += dt;
+    if (this.rackHold < RACK.hold) return;
+
+    this.rackHold = 0;
+    const fresh = this.rackFresh;
+
+    if (fresh) this.rackFresh = false;
+    else this.rackPart = false;
+    this.applyRack();
+
+    player.setTyres(fresh ? 1 : PART_WORN.tread);
+    if (this.onRack) this.onRack(fresh);
+  }
+
   /// The pressure board beside the tyre trailer: a lit board on a post, turned to
   /// the strip, that reads what the rear set of the car stood beside it is pumped
   /// to, so the set is known from the line before it goes up on it.
@@ -2925,27 +3651,55 @@ export class DragStrip {
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffd479';
-    ctx.font = 'bold 23px -apple-system, system-ui, sans-serif';
-    ctx.fillText('TECH', 128, 32);
+    ctx.font = 'bold 19px -apple-system, system-ui, sans-serif';
 
-    // What the car on the line came to, and what it carries into the class.
-    const shown = this.techShown;
+    // The card reads the car next up in the line while the car on the line is
+    // held for it, and the car that came to the line once the line is gone.
+    const head = this.techHead;
+
+    ctx.fillText(head ? 'THE LINE' : 'TECH', 128, 22);
+
+    // What the car came to, what it carries into the class, what the tank was
+    // dipped as and what its delay box is set to at the line.
+    const shown = head || this.techShown;
 
     if (shown) {
       ctx.fillStyle = '#f7f1ff';
-      ctx.font = 'bold 22px -apple-system, system-ui, sans-serif';
-      ctx.fillText(`${shown.weight.toLocaleString('en-US')} kg`, 128, 62);
+      ctx.font = 'bold 20px -apple-system, system-ui, sans-serif';
+      ctx.fillText(`${shown.weight.toLocaleString('en-US')} kg`, 128, 42);
 
       const set = shown.pressure.charAt(0).toUpperCase() + shown.pressure.slice(1);
       ctx.fillStyle = 'rgba(255, 232, 184, 0.78)';
-      ctx.font = 'bold 17px -apple-system, system-ui, sans-serif';
-      ctx.fillText(`cage ${shown.cage} · ${set}`, 128, 86);
+      ctx.font = 'bold 15px -apple-system, system-ui, sans-serif';
+      ctx.fillText(`cage ${shown.cage} · ${set}`, 128, 60);
 
-      ctx.fillStyle = shown.over ? '#ff8a6a' : '#ffd479';
-      ctx.font = 'bold 19px -apple-system, system-ui, sans-serif';
-      ctx.fillText(shown.over
-        ? `OVER BY ${(shown.weight - TECH.limit).toLocaleString('en-US')} kg`
-        : 'WITHIN THE CLASS', 128, 110);
+      // The tank read off the hydrometer: pump fuel, or a tank of 100 octane for
+      // the pass. A tank that fails the dip is read in amber.
+      ctx.fillStyle = shown.low ? '#ff8a6a' : '#ffd479';
+      ctx.font = 'bold 15px -apple-system, system-ui, sans-serif';
+      ctx.fillText(shown.low
+        ? 'TANK LOW · BACK TO THE PUMPS'
+        : shown.race ? '100 OCTANE' : 'PUMP FUEL', 128, 78);
+
+      // The delay box on the car: the moment it is set to hold it on the green,
+      // beside the weight, the set and the fuel.
+      ctx.fillStyle = shown.delay > 0 ? '#ffd479' : 'rgba(247, 241, 255, 0.45)';
+      ctx.font = 'bold 15px -apple-system, system-ui, sans-serif';
+      ctx.fillText(shown.delay > 0
+        ? `box ${shown.delay.toFixed(2)}s`
+        : 'no box', 128, 96);
+
+      if (head) {
+        ctx.fillStyle = 'rgba(255, 232, 184, 0.78)';
+        ctx.font = 'bold 15px -apple-system, system-ui, sans-serif';
+        ctx.fillText(`${head.name} · next up`, 128, 114);
+      } else {
+        ctx.fillStyle = shown.over ? '#ff8a6a' : '#ffd479';
+        ctx.font = 'bold 16px -apple-system, system-ui, sans-serif';
+        ctx.fillText(shown.over
+          ? `OVER BY ${(shown.weight - TECH.limit).toLocaleString('en-US')} kg`
+          : 'WITHIN THE CLASS', 128, 114);
+      }
     } else {
       ctx.fillStyle = 'rgba(255, 232, 184, 0.62)';
       ctx.font = '500 20px -apple-system, system-ui, sans-serif';
@@ -2959,8 +3713,11 @@ export class DragStrip {
 
   /// The card beside the tree is written again as the car stood on the line or
   /// the set-up it came to changes, so a car over what the class allows is read
-  /// there before the inspector turns it away.
+  /// there before the inspector turns it away. The car next up in the line is
+  /// read there while the car that came to the line is held for it.
   updateTechCard(dt, player, roaming) {
+    if (this.techWait > 0) return;
+
     if (!roaming) {
       this.techHold = 0;
       return;
@@ -2980,12 +3737,23 @@ export class DragStrip {
     const weight = this.getWeight ? this.getWeight() : 0;
     const cage = this.getCage ? this.getCage() : 0;
     const pressure = this.getPressure ? this.getPressure() : 'stock';
+    const fuel = this.dipReading();
+    const delay = this.boxTime();
 
     const shown = this.techShown;
     if (shown && shown.weight === weight && shown.cage === cage
-      && shown.pressure === pressure) return;
+      && shown.pressure === pressure && shown.race === fuel.race
+      && shown.low === fuel.low && shown.delay === delay) return;
 
-    this.techShown = { weight, cage, pressure, over: weight > TECH.limit };
+    this.techShown = {
+      weight,
+      cage,
+      pressure,
+      over: weight > TECH.limit,
+      race: fuel.race,
+      low: fuel.low,
+      delay
+    };
     this.drawTechCard();
   }
 
@@ -3000,17 +3768,142 @@ export class DragStrip {
     return weight > TECH.limit;
   }
 
+  /// The tank of the car on the line, dipped with the hydrometer before a run:
+  /// what is in it reads as pump fuel or as race fuel, and a tank without a
+  /// quarter in it fails the dip.
+  dipReading() {
+    const fuel = this.getFuel ? this.getFuel() : null;
+    const level = fuel ? Math.max(0, Math.min(1, Number(fuel.level) || 0)) : 0;
+
+    return {
+      level,
+      race: !!(fuel && fuel.race),
+      low: level < DIP.low
+    };
+  }
+
+  /// Whether the tank of the car on the line fails the dip: a tank without a
+  /// quarter in it is sent back to the pumps to be filled before it runs.
+  dipFails() {
+    return this.dipReading().low;
+  }
+
+  /// Whether the car on the line is not fit to be let on: over what the class
+  /// allows on a race night, or with a tank that fails the dip.
+  techUnfit() {
+    return this.overClass() || this.dipFails();
+  }
+
+  /// The moment the delay box on the car holds it on the green: the setting it is
+  /// fitted with, which is taken off the clock of the run and put onto the
+  /// reaction off the tree.
+  boxTime() {
+    const stats = this.getStats ? this.getStats() : null;
+    return Math.max(0, Math.min(BOX_MAX, Number(stats && stats.delay) || 0));
+  }
+
+  /// The line lock fitted in the car, a level at a time: it holds the front
+  /// brakes on in the water box, so the rear set is spun on its own there.
+  lineLock() {
+    const stats = this.getStats ? this.getStats() : null;
+    return Math.max(0, Math.min(LOCK_LEVELS, Number(stats && stats.lock) || 0));
+  }
+
+  /// The rev limiter fitted in the car, a level at a time: it holds the chip at
+  /// the two-step, so the rear set is not boiled on the line.
+  revLimiter() {
+    const stats = this.getStats ? this.getStats() : null;
+    return Math.max(0, Math.min(LIMITER_LEVELS, Number(stats && stats.limiter) || 0));
+  }
+
   /// The tech inspector sends a car over what the class allows back to the shop
   /// to be stripped out before it runs: nothing is staked or taken on it, and the
   /// reason is written in the ticker so a car turned away is heard at the line.
-  techOff() {
+  /// The tech inspector sends a car that is not fit back before it runs: one over
+  /// what the class allows back to the shop to be stripped out, and one whose
+  /// tank fails the dip back to the pumps to be filled. Nothing is staked or taken
+  /// on it, and the reason is written in the ticker so a car turned away is heard
+  /// at the line.
+  techOff(reason = 'class') {
     if (this.techRefused) return;
 
     this.techRefused = true;
     this.cooldown = 4;
-    this.drawTechCard();
 
-    if (this.onTech) this.onTech();
+    // A car sent back lets the one next up to the card: the line moves up a
+    // car, and the card beside the tree reads that one while the car that was
+    // turned away is taken off it.
+    this.advanceTechLine();
+
+    if (this.onTech) this.onTech(reason);
+  }
+
+  /// The line of cars waiting for the inspector on the shoulder beside the start
+  /// line, nose to tail: a car waiting on the line is next up for the card
+  /// beside the tree, and a busy night holds the car that came to the line for
+  /// them until they have been waved on.
+  buildTechQueue() {
+    const styles = [
+      { style: 'coupe', color: 0x2f6f8a },
+      { style: 'muscle', color: 0x8a4a2f },
+      { style: 'lowrider', color: 0x0f7b6c }
+    ];
+
+    const stats = this.getStats ? this.getStats() : null;
+    this.techQueue = [];
+
+    for (const entry of styles) {
+      const car = new Car({
+        style: entry.style,
+        color: entry.color,
+        accent: 0xffc23d,
+        stats: {
+          topSpeed: (stats ? stats.topSpeed : 45) * 0.8,
+          accel: (stats ? stats.accel : 10) * 0.8,
+          grip: stats ? stats.grip : 8.5,
+          brake: stats ? stats.brake : 24,
+          handling: 1,
+          nitroTime: 2
+        },
+        colliders: this.colliders,
+        limit: this.limit,
+        surface: this.surface
+      });
+
+      this.scene.add(car.group);
+
+      this.techQueue.push({
+        car,
+        name: LINE_CARS[entry.style] || 'A car off the street',
+        weight: Math.round(weighStats(car.stats)),
+        cage: 0,
+        pressure: 'stock'
+      });
+    }
+
+    this.lineUpQueue();
+  }
+
+  /// The cars of the line are stood nose to tail in it: the one at the head is
+  /// next up for the inspector, and the rest wait behind it.
+  lineUpQueue() {
+    this.techQueue.forEach((entry, index) => {
+      entry.car.reset(TECH_QUEUE.x, TECH_QUEUE.z + index * TECH_QUEUE.gap, -Math.PI / 2);
+    });
+  }
+
+  /// The car at the head of the line is waved on: it keeps its place at the
+  /// back of the queue, and the card beside the tree reads the one that comes
+  /// up to the head of it.
+  advanceTechLine() {
+    if (this.techQueue.length > 0) {
+      const waved = this.techQueue.shift();
+      this.techQueue.push(waved);
+      this.lineUpQueue();
+    }
+
+    this.techHead = this.techQueue[0] || null;
+    this.drawTechCard();
   }
 
   /// The scales on the shoulder beside the start line: a low pad a car is driven
@@ -3384,7 +4277,11 @@ export class DragStrip {
   updateStand(dt) {
     this.standTime += dt;
 
-    const fill = this.standFilled ? 1 : 0;
+    // The bank fills for a rung or the champion, and with a spectator in a seat
+    // for every slip sold at the gate.
+    const seats = this.standSeats ? this.standSeats.length : 0;
+    const gate = seats > 0 ? Math.min(1, this.gateSold / seats) : 0;
+    const fill = this.standFilled ? 1 : gate;
     const stand = this.standOnTree || this.laneCheer > 0 ? 1 : 0;
 
     const moving = this.standFill !== fill || this.standStand !== stand
@@ -3642,6 +4539,11 @@ export class DragStrip {
   /// engines of the city are sealed, that nothing is fitted to a car for it.
   drawLadder() {
     const info = this.getLadder();
+
+    // The board of the grudge ladder under the timing tower reads the whole
+    // ladder as it stands, whether or not a run of it is on.
+    this.drawGrudgeLadder();
+
     const bracket = this.getBracket ? this.getBracket() : null;
     const dial = this.getDialIn ? this.getDialIn() : null;
     const test = this.getTestNight ? this.getTestNight() : null;
@@ -3655,6 +4557,19 @@ export class DragStrip {
 
     if (test && test.on) {
       this.drawTestBoard(test);
+      return;
+    }
+
+    if (this.grudge) {
+      this.drawGrudgeBoard(this.grudge);
+      return;
+    }
+
+    // On the grudge night, the board reads the rung of the ladder that is on and
+    // what it pays, before a run of it has been made.
+    const grudgeNight = this.getGrudge ? this.getGrudge() : null;
+    if (grudgeNight && grudgeNight.on) {
+      this.drawGrudgeBoard(grudgeNight);
       return;
     }
 
@@ -3727,6 +4642,15 @@ export class DragStrip {
       ? `Reaction ${this.lastRun.reaction.toFixed(2)}s`
       : 'Reaction —', 48, 276);
 
+    // A perfect light on that run is read beside the reaction, in gold, with the
+    // bonus it paid into the cash.
+    if (this.lastRun && this.lastRun.perfect) {
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#ffd479';
+      ctx.font = '700 24px -apple-system, system-ui, sans-serif';
+      ctx.fillText(`PERFECT LIGHT · +$${PERFECT_PAY}`, w - 48, 276);
+    }
+
     this.ladderTexture.needsUpdate = true;
   }
 
@@ -3792,6 +4716,65 @@ export class DragStrip {
     ctx.fillStyle = 'rgba(247, 241, 255, 0.62)';
     ctx.font = '500 24px -apple-system, system-ui, sans-serif';
     ctx.fillText(`$${match.stake.toLocaleString('en-US')} on it`, 48, 278);
+
+    this.ladderTexture.needsUpdate = true;
+  }
+
+  /// The board beside the tree draws the grudge ladder: which rung of it is on,
+  /// the rival called out for it and what is on the line with him.
+  drawGrudgeBoard(grudge) {
+    const ctx = this.ladderCanvas.getContext('2d');
+    const w = this.ladderCanvas.width;
+    const h = this.ladderCanvas.height;
+    const run = grudge.run > 0 ? this.lastRun : null;
+
+    // The board reads the ladder whether or not a run is on: the rung the ladder
+    // is stood on, the rival called out for it and what is on the line, and the
+    // run once it has been made.
+    const step = grudge.step ?? (grudge.rung ? grudge.rung.index + 1 : 0);
+    const steps = grudge.steps ?? grudge.total ?? 0;
+    const name = grudge.name ?? (grudge.rung ? grudge.rung.name : '');
+    const line = grudge.stake ?? (grudge.rung ? grudge.rung.stake : 0);
+
+    ctx.fillStyle = '#171021';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.strokeStyle = 'rgba(255, 194, 61, 0.85)';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(8, 8, w - 16, h - 16);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffd479';
+    ctx.font = '800 40px -apple-system, system-ui, sans-serif';
+    ctx.fillText('THE GRUDGE LADDER', w / 2, 66);
+
+    // Which rung of the ladder is on, and who is called out for it.
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(247, 241, 255, 0.58)';
+    ctx.font = '600 24px -apple-system, system-ui, sans-serif';
+    ctx.fillText(`Rung ${step} of ${steps}`, 48, 140);
+
+    ctx.fillStyle = 'rgba(247, 241, 255, 0.92)';
+    ctx.font = '700 32px -apple-system, system-ui, sans-serif';
+    ctx.fillText(name, 48, 182);
+
+    // The run, and the clock it stopped at.
+    const clock = run && typeof run.time === 'number' ? `${run.time.toFixed(2)}s` : '—';
+    const rivalClock = run && typeof run.rival === 'number'
+      ? ` · ${run.rival.toFixed(2)}s`
+      : '';
+
+    ctx.fillStyle = 'rgba(247, 241, 255, 0.78)';
+    ctx.font = '600 26px -apple-system, system-ui, sans-serif';
+    ctx.fillText(`One run · ${clock}${rivalClock}`, 48, 222);
+
+    // What is on the line with him, and whether it was taken.
+    const stake = `$${Math.round(line).toLocaleString('en-US')}`;
+    ctx.fillStyle = '#ffd479';
+    ctx.font = '700 26px -apple-system, system-ui, sans-serif';
+    ctx.fillText(grudge.settled
+      ? `${grudge.won ? 'It is taken' : 'It is held'} · ${stake}`
+      : `${stake} on it`, 48, 266);
 
     this.ladderTexture.needsUpdate = true;
   }
@@ -4060,13 +5043,13 @@ export class DragStrip {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffd479';
     ctx.font = '800 42px -apple-system, system-ui, sans-serif';
-    ctx.fillText('HARBOR GATEWAY', w / 2, 44);
+    ctx.fillText('HARBOR GATEWAY', w / 2, 40);
 
     ctx.strokeStyle = 'rgba(255, 194, 61, 0.35)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(24, 74);
-    ctx.lineTo(w - 24, 74);
+    ctx.moveTo(24, 66);
+    ctx.lineTo(w - 24, 66);
     ctx.stroke();
 
     // The two lanes, the clock on each and the speed through the trap: the
@@ -4088,7 +5071,7 @@ export class DragStrip {
     ];
 
     lanes.forEach((lane, index) => {
-      const y = 112 + index * 46;
+      const y = 110 + index * 44;
 
       ctx.textAlign = 'left';
       ctx.fillStyle = lane.gold ? '#ffc23d' : 'rgba(247, 241, 255, 0.78)';
@@ -4117,44 +5100,44 @@ export class DragStrip {
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(247, 241, 255, 0.35)';
     ctx.font = '500 18px -apple-system, system-ui, sans-serif';
-    ctx.fillText('KM/H', w - 40, 92);
+    ctx.fillText('KM/H', w - 40, 82);
 
     // The quickest sixty feet ever run off the line there, kept with the career.
     ctx.textAlign = 'left';
     ctx.fillStyle = 'rgba(247, 241, 255, 0.35)';
     ctx.font = '500 18px -apple-system, system-ui, sans-serif';
-    ctx.fillText(sixty > 0 ? `60 FT BEST ${sixty.toFixed(2)}s` : '60 FT BEST —', 40, 92);
+    ctx.fillText(sixty > 0 ? `60 FT BEST ${sixty.toFixed(2)}s` : '60 FT BEST —', 40, 82);
 
     // The quickest quarter mile ever run there, and the car that ran it.
     ctx.textAlign = 'left';
     ctx.fillStyle = 'rgba(247, 241, 255, 0.55)';
     ctx.font = '500 22px -apple-system, system-ui, sans-serif';
-    ctx.fillText('BEST QUARTER MILE', 40, 192);
+    ctx.fillText('BEST QUARTER MILE', 40, 186);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#ffd479';
     ctx.font = '700 28px -apple-system, system-ui, sans-serif';
     ctx.fillText(best
       ? `${best.time.toFixed(2)}s · ${best.car ?? 'this city'}`
-      : 'nothing yet', w - 40, 192);
+      : 'nothing yet', w - 40, 186);
 
     // The best mile down Harbor Gateway, taken from the line.
     ctx.textAlign = 'left';
     ctx.fillStyle = 'rgba(247, 241, 255, 0.55)';
     ctx.font = '500 22px -apple-system, system-ui, sans-serif';
-    ctx.fillText('MILE', 40, 226);
+    ctx.fillText('MILE', 40, 216);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#ffd479';
     ctx.font = '700 26px -apple-system, system-ui, sans-serif';
-    ctx.fillText(mile > 0 ? `${mile.toFixed(2)}s` : 'nothing yet', w - 40, 226);
+    ctx.fillText(mile > 0 ? `${mile.toFixed(2)}s` : 'nothing yet', w - 40, 216);
 
     // How far ahead or behind the best mile the car was at each corner of the
     // lap: gold behind it, and the cold blue of the ghost ahead of it.
     ctx.textAlign = 'left';
     ctx.fillStyle = 'rgba(247, 241, 255, 0.55)';
     ctx.font = '500 20px -apple-system, system-ui, sans-serif';
-    ctx.fillText('GAP', 40, 260);
+    ctx.fillText('GAP', 40, 246);
 
     for (let i = 0; i < 4; i += 1) {
       const gap = gaps[i];
@@ -4167,7 +5150,7 @@ export class DragStrip {
       ctx.font = '700 24px -apple-system, system-ui, sans-serif';
       ctx.fillText(shown
         ? `${gap < 0 ? '−' : '+'}${Math.abs(gap).toFixed(1)}`
-        : '—', 340 + i * 80, 260);
+        : '—', 340 + i * 80, 246);
     }
 
     // The ghost of the best quarter mile, read against the car as the run goes
@@ -4176,7 +5159,7 @@ export class DragStrip {
     ctx.textAlign = 'left';
     ctx.fillStyle = 'rgba(247, 241, 255, 0.55)';
     ctx.font = '500 20px -apple-system, system-ui, sans-serif';
-    ctx.fillText('GHOST', 40, 294);
+    ctx.fillText('GHOST', 40, 276);
 
     const ahead = typeof this.ghostGap === 'number';
 
@@ -4188,18 +5171,35 @@ export class DragStrip {
     ctx.fillText(!ahead
       ? 'nothing yet'
       : `${this.ghostGap > 0 ? '+' : '−'}${Math.abs(this.ghostGap).toFixed(2)}s`,
-      w - 40, 294);
+      w - 40, 276);
 
     // The quickest pass ever through the trap at the line.
     ctx.textAlign = 'left';
     ctx.fillStyle = 'rgba(247, 241, 255, 0.55)';
     ctx.font = '500 22px -apple-system, system-ui, sans-serif';
-    ctx.fillText('TRAP', 40, 328);
+    ctx.fillText('TRAP', 40, 306);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#ffd479';
     ctx.font = '700 26px -apple-system, system-ui, sans-serif';
-    ctx.fillText(trap > 0 ? `${trap} km/h` : 'nothing yet', w - 40, 328);
+    ctx.fillText(trap > 0 ? `${trap} km/h` : 'nothing yet', w - 40, 306);
+
+    // The crew's change of the rear set between the runs: what it took, gold
+    // under the clock and amber over it, so the set is read fresh for the next
+    // pass.
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(247, 241, 255, 0.55)';
+    ctx.font = '500 22px -apple-system, system-ui, sans-serif';
+    ctx.fillText('CREW', 40, 336);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = this.changeTime <= 0
+      ? 'rgba(247, 241, 255, 0.35)'
+      : this.changeTime <= CHANGE.par + 0.001 ? '#ffd479' : '#ff8a6a';
+    ctx.font = '700 24px -apple-system, system-ui, sans-serif';
+    ctx.fillText(this.changeTime <= 0
+      ? 'nothing yet'
+      : `${this.changeTime.toFixed(2)}s`, w - 40, 336);
 
     this.boardTexture.needsUpdate = true;
   }
@@ -4253,16 +5253,28 @@ export class DragStrip {
     const toLine = Math.hypot(player.position.x - START.x, player.position.z - START.z);
 
     // The tyres only spin with the car stood still, the handbrake holding it
-    // and the throttle in: through the box, or on the line past it.
+    // and the throttle in: through the box, or on the line past it. A line lock
+    // on the front brakes holds the car in the box for the handbrake, so the
+    // rear set is spun on its own there.
+    const lock = this.lineLock();
+    const limiter = this.revLimiter();
+
     this.burning = (boxed || toLine < 12)
-      && handbrake && throttle > 0.5 && Math.abs(player.speed) < 4;
+      && (handbrake || (boxed && lock > 0))
+      && throttle > 0.5 && Math.abs(player.speed) < 4;
 
     // Rolling through the box drags the rubber warm even without a burnout on
-    // it; standing in it with a burnout does a lot more, and one on the line a
-    // little less than that.
+    // it; standing in it with a burnout does a lot more — and quicker for every
+    // level of the line lock — and one on the line a little less than that.
     let rate = 0;
-    if (this.burning) rate = boxed ? BOX_HEAT : LINE_HEAT;
+    if (this.burning) rate = boxed ? BOX_HEAT * (1 + LOCK_WARM * lock) : LINE_HEAT;
     else if (boxed && throttle > 0.3) rate = BOX_ROLL;
+
+    // A rev limiter holds the chip at the two-step, so a burnout in the box puts
+    // less heat into the rear set and it is not boiled before the green.
+    if (this.burning && boxed) {
+      rate *= Math.max(0.5, 1 - LIMITER_HOLD * limiter);
+    }
 
     if (rate <= 0) {
       this.smokeTimer = 0;
@@ -4369,6 +5381,16 @@ export class DragStrip {
   lineUp(player) {
     const stats = this.getStats();
 
+    // The strip takes no more cars once the night's last run has been made.
+    if (this.lastRunOn) return;
+
+    // The night's last run is called out over the ticker before the tree drops,
+    // a moment before the bulb on the tower is lit for it.
+    const night = this.getNight ? this.getNight() : null;
+    if (night && !night.closed && night.runs + 1 === night.limit && this.onLast) {
+      this.onLast();
+    }
+
     // The car and the driver are weighed on the scales before the run, and what
     // they come to is what the pass is set up on. The corner weights are read
     // there too: a car set square on its pads leaves the line straight, and one
@@ -4378,6 +5400,10 @@ export class DragStrip {
     const rung = this.getLadder().rung;
     const dial = this.getDialIn ? this.getDialIn() : null;
     const champ = this.getChampion ? this.getChampion() : null;
+
+    // A grudge that has been settled is done: the strip goes back to the money
+    // on the line, and the next night calls a rival out again.
+    if (this.grudge && this.grudge.settled) this.grudge = null;
 
     // A match that has been settled is done: the strip goes back to the money
     // on the line.
@@ -4394,7 +5420,32 @@ export class DragStrip {
     // stays filled until the run is settled and the car has gone.
     this.standFilled = !!rung || !!(champ && champ.on);
 
-    if (this.match) {
+    if (this.grudge) {
+      // The grudge night: the rival called out from the rematch board, lined up
+      // in the other lane for one run with a small stake on it.
+      this.rung = null;
+      this.bracketRound = null;
+      this.dial = null;
+      this.stake = this.grudge.stake;
+      this.launch = this.grudge.launch;
+
+      this.rival = new Car({
+        style: this.grudge.style,
+        color: this.grudge.color,
+        accent: this.grudge.accent,
+        stats: {
+          topSpeed: stats.topSpeed * this.grudge.pace,
+          accel: stats.accel * this.grudge.pace,
+          grip: stats.grip,
+          brake: stats.brake,
+          handling: 1,
+          nitroTime: 2
+        },
+        colliders: this.colliders,
+        limit: this.limit,
+        surface: this.surface
+      });
+    } else if (this.match) {
       // The match race: the rival already beaten down the strip, lined up again
       // with nothing staked on the strip, for the quicker of the two runs.
       this.rung = null;
@@ -4410,6 +5461,31 @@ export class DragStrip {
         stats: {
           topSpeed: stats.topSpeed * this.match.pace,
           accel: stats.accel * this.match.pace,
+          grip: stats.grip,
+          brake: stats.brake,
+          handling: 1,
+          nitroTime: 2
+        },
+        colliders: this.colliders,
+        limit: this.limit,
+        surface: this.surface
+      });
+    } else if (this.called) {
+      // A rival called out from the payphone on Crenshaw: he comes out to the
+      // line beside the car for one run, with nothing staked on it.
+      this.rung = null;
+      this.bracketRound = null;
+      this.dial = null;
+      this.stake = 0;
+      this.launch = this.called.launch;
+
+      this.rival = new Car({
+        style: this.called.style,
+        color: this.called.color,
+        accent: this.called.accent,
+        stats: {
+          topSpeed: stats.topSpeed * this.called.pace,
+          accel: stats.accel * this.called.pace,
           grip: stats.grip,
           brake: stats.brake,
           handling: 1,
@@ -4567,8 +5643,25 @@ export class DragStrip {
     this.stage = 0;
     this.rivalDelay = 0;
 
-    // The crew chief reads the set-up out once the car is stood on the line.
+    // The crew chief reads the set-up out once the car is stood on the line, and
+    // once the car in the other lane is stood there beside it.
     this.setupCalled = false;
+    this.rivalSetupCalled = false;
+
+    // A busy night holds the car on the line for the cars waiting for the
+    // inspector: they are let on a moment at a time, and the card beside the
+    // tree reads the car next up while the car that came to the line waits.
+    this.techHead = null;
+    this.techWait = 0;
+    this.lineHold = 0;
+
+    const testLine = this.getTestNight ? this.getTestNight() : null;
+
+    if (!(testLine && testLine.on) && this.techQueue.length > 0) {
+      this.techHead = this.techQueue[0];
+      this.techWait = this.techQueue.length * TECH_QUEUE.hold;
+      this.drawTechCard();
+    }
 
     // The clock waits on the green, and the board past the finish is told
     // which rival is in the other lane and which rung the run is for.
@@ -4578,11 +5671,15 @@ export class DragStrip {
     this.sixtyTime = null;
     this.over = 0;
     this.rungNumber = rung ? this.getLadder().taken + 1 : null;
-    this.rivalLabel = this.match
-      ? this.match.name
-      : rung
-        ? rung.name
-        : champ && champ.on ? champ.name : 'The rival';
+    this.rivalLabel = this.called
+      ? this.called.name
+      : this.grudge
+        ? this.grudge.name
+        : this.match
+          ? this.match.name
+          : rung
+            ? rung.name
+            : champ && champ.on ? champ.name : 'The rival';
 
     // The revs wait at nothing until the brake is held on the line, and the trap
     // waits at nothing until each lane goes through it.
@@ -4607,6 +5704,23 @@ export class DragStrip {
     this.setTree(0);
   }
 
+  /// A rival called out from the payphone on Crenshaw: his car comes out to the
+  /// line beside the player for one run, with nothing staked on it.
+  callOut(rival) {
+    if (!rival) return false;
+
+    this.called = {
+      name: rival.name,
+      style: rival.style,
+      color: rival.color,
+      accent: rival.accent,
+      launch: rival.launch,
+      pace: rival.pace
+    };
+
+    return true;
+  }
+
   /// A match race is lined up from the line: the rival already beaten down the
   /// strip, for two runs back to back and one of three small stakes.
   startMatch() {
@@ -4625,6 +5739,35 @@ export class DragStrip {
       stake: info.stake,
       run: 0,
       first: null,
+      won: null,
+      settled: false
+    };
+
+    this.armed = false;
+    this.lineUp(this.getPlayer());
+
+    return true;
+  }
+
+  /// A rung of the grudge ladder is called out from the line: the rival already
+  /// beaten down the strip, for one run with the stake that rung is run for.
+  startGrudge() {
+    if (this.state !== 'idle') return false;
+
+    const info = this.getGrudge ? this.getGrudge() : null;
+    if (!info || !info.on || !info.rung) return false;
+
+    this.grudge = {
+      name: info.rung.name,
+      style: info.rung.style,
+      color: info.rung.color,
+      accent: info.rung.accent,
+      launch: info.rung.launch,
+      pace: info.rung.pace,
+      stake: info.rung.stake,
+      step: info.rung.index + 1,
+      steps: info.total,
+      run: 0,
       won: null,
       settled: false
     };
@@ -4670,6 +5813,18 @@ export class DragStrip {
     const launch = fouled ?? (bogged ? 'bog' : 'hard');
     this.fouled = null;
 
+    // A perfect light: a green left within a few hundredths on a run that was
+    // not fouled. It pays a small bonus, so a launch timed right is worth it.
+    const perfect = fouled === null && typeof reaction === 'number'
+      && reaction >= 0 && reaction < PERFECT_LIGHT;
+
+    // The line of cars waiting for the inspector is behind the run: the card
+    // beside the tree reads the car that came to the line again.
+    this.techHead = null;
+    this.techWait = 0;
+    this.lineHold = 0;
+    this.drawTechCard();
+
     // A run won brings the grandstand up out of its seats, roaring.
     if (won) this.standRoar = 1;
 
@@ -4677,6 +5832,8 @@ export class DragStrip {
     // the two of them takes the small stake put on it. The first run is kept
     // with the match, and the rival is lined up again for the second.
     let match = null;
+    let called = null;
+    let grudge = null;
 
     if (this.match) {
       const live = this.match;
@@ -4715,6 +5872,39 @@ export class DragStrip {
       };
     }
 
+    // A grudge night is one run off the line against the rival called out: the
+    // small stake is taken by the quicker of the two lanes, and it is held by the
+    // rival when the car in the other lane gets there first.
+    if (this.grudge) {
+      const live = this.grudge;
+      live.run = 1;
+      live.won = typeof won === 'boolean' ? won : null;
+      live.settled = true;
+
+      grudge = {
+        name: live.name,
+        stake: live.stake,
+        step: live.step,
+        steps: live.steps,
+        won: live.won,
+        time,
+        rival: rivalTime
+      };
+    }
+
+    // A rival called out from the payphone on Crenshaw has had his one run: the
+    // call is done with, and the strip goes back to the money on the line.
+    if (this.called) {
+      called = {
+        name: this.called.name,
+        won: typeof won === 'boolean' ? won : null,
+        time,
+        rival: rivalTime
+      };
+
+      this.called = null;
+    }
+
     // The dial-in class is settled on the margin each lane ran to the number it
     // named: the closest without going under it takes the money, and a lane
     // quicker than its own number has broken out and is out of the run.
@@ -4750,7 +5940,8 @@ export class DragStrip {
       stake,
       rung: rung ? this.rungNumber : null,
       speed: this.playerSpeed,
-      rivalSpeed: this.rivalSpeed
+      rivalSpeed: this.rivalSpeed,
+      perfect
     };
 
     // A won run leaves the victory lane open past the finish line, so the car can
@@ -4786,6 +5977,11 @@ export class DragStrip {
     this.bogged = false;
     this.bog = 0;
 
+    // The clutch is put back in it for the next run, and the shield round it
+    // is read again as the car goes up on the line.
+    this.clutch = 0;
+    this.clutchLet = false;
+
     // A pass on the bottle empties it, so it has to be filled at the pumps
     // before another one is made with it.
     if (this.bottleUsed) this.getPlayer().nitro = 0;
@@ -4819,14 +6015,32 @@ export class DragStrip {
     this.drawLadder();
     this.drawTower();
 
+    // The crew changes the rear set between the runs: the clock on it is read on
+    // the board beside the tower, and the set is fresh for the next pass.
+    if (typeof time === 'number' && time > 0) this.beginChange();
+
     // The PA horn calls the next rival up now that the run is settled.
     this.call('next');
 
-    this.onResult({ won: settled, stake, rung, bracket, dial, test, champion, match, time, reaction, launch, sixty: this.sixtyTime, trap: this.playerSpeed, rival: rivalTime, weight: this.runWeight });
+    this.onResult({ won: settled, stake, rung, bracket, dial, test, champion, match, called, grudge, time, reaction, launch, perfect, sixty: this.sixtyTime, trap: this.playerSpeed, rival: rivalTime, weight: this.runWeight });
   }
 
   update(dt, roaming) {
     if (this.cooldown > 0) this.cooldown -= dt;
+
+    // The last-run light on the tower, lit for the night's last run and out
+    // again once the strip has opened on the next night.
+    this.updateLastRun();
+
+    // The floodlights down the quarter mile, coming on as the sky darkens and
+    // going out again at sunset.
+    this.updateLights();
+
+    // The ticket booth at the gate, selling slips to the night's racing.
+    this.updateGate(dt);
+
+    // The crew's change of the rear set between the runs, against its clock.
+    this.updateChange(dt);
 
     // The grandstand along the shoulder, filled for a rung or the champion.
     this.updateStand(dt);
@@ -4870,6 +6084,10 @@ export class DragStrip {
 
     // The spare set in the boot, put on a tyre that has let go.
     this.swapSpare(dt, player, roaming);
+
+    // The rack of tyres beside the start line: a set that has let go is put on
+    // the car where it stands, off the rack rather than the trailer.
+    this.rackFit(dt, player, roaming);
 
     // The blankets on the rear set, holding the heat in them between runs.
     this.updateBlankets(dt, player, roaming);
@@ -4960,8 +6178,9 @@ export class DragStrip {
     if (this.waved && (!this.unfit || toLine > RE_ARM)) this.waved = false;
 
     // The inspector's card is put by once the car is under what the class
-    // allows, or driven away from the line and brought back to it.
-    if (this.techRefused && (!this.overClass() || toLine > RE_ARM)) {
+    // allows and its tank passes the dip, or driven away from the line and
+    // brought back to it.
+    if (this.techRefused && (!this.techUnfit() || toLine > RE_ARM)) {
       this.techRefused = false;
     }
 
@@ -4970,6 +6189,13 @@ export class DragStrip {
     if (this.standFilled && this.state === 'idle' && this.standRoar <= 0
         && toLine > RE_ARM) {
       this.standFilled = false;
+    }
+
+    // A grudge driven away from before its run is left there to be called out
+    // again on the next night, with the strip back to the money on the line.
+    if (this.grudge && !this.grudge.settled && this.grudge.run === 0
+        && this.state === 'idle' && toLine > RE_ARM) {
+      this.grudge = null;
     }
 
     // A match driven away from before its first run is left there to be taken
@@ -5055,6 +6281,15 @@ export class DragStrip {
       // from the line before one is made.
       if (this.getQueue && this.getQueue()) return;
 
+      // The night's last run has gone through the line, so the strip takes no
+      // more cars: a car that pulls up after it is held on the line until the
+      // next night, with no rival beside it and no tree.
+      if (this.lastRunOn) return;
+
+      // The crew is still on the rear set between the runs: the car is held on
+      // the line until they are done with it.
+      if (this.changeOn) return;
+
       // Rolling across the line at speed beside a rival already beaten, the run is
       // made from a roll with no tree at all.
       if (this.rollUp(player)) return;
@@ -5065,6 +6300,14 @@ export class DragStrip {
       // to make a run: the marshal waves it off the line before the tree drops.
       if (this.unfit) {
         this.waveOff();
+        return;
+      }
+
+      // The tank of the car is dipped at the line before a run: a tank that
+      // fails the dip is sent back to the pumps to be filled before it runs,
+      // with the fuel read on the card beside the tree.
+      if (this.dipFails()) {
+        this.techOff('fuel');
         return;
       }
 
@@ -5113,6 +6356,21 @@ export class DragStrip {
         return;
       }
 
+      // The cars waiting for the inspector are let on one at a time while the
+      // car on the line is held for them: the card beside the tree reads the one
+      // next up until it is waved on, and only then is the tree let drop.
+      if (this.techWait > 0) {
+        this.timer = 0;
+        this.techWait = Math.max(0, this.techWait - dt);
+        this.lineHold += dt;
+
+        if (this.lineHold >= TECH_QUEUE.hold) {
+          this.lineHold = 0;
+          this.advanceTechLine();
+        }
+        return;
+      }
+
       // The crew chief reads the car's set-up out on the radio a moment before
       // the tree drops: what it comes to on the scales, the cage it carries and
       // the set its rear wheels are pumped to, so the weight and the set are
@@ -5125,6 +6383,25 @@ export class DragStrip {
             weight: this.getWeight ? this.getWeight() : 0,
             cage: this.getCage ? this.getCage() : 0,
             pressure: this.getPressure ? this.getPressure() : 'stock'
+          });
+        }
+      }
+
+      // The crew chief calls the car in the other lane its set-up out as well: what
+      // the rival comes to on the scales, the cage it carries and the set its rear
+      // wheels are pumped to, so a heavy or a soft car beside the player is known
+      // before the tree drops. A rival over what the class allows is called out as
+      // one to be let on alone.
+      if (!this.rivalSetupCalled && this.timer > CHIEF_SETUP) {
+        this.rivalSetupCalled = true;
+
+        if (this.rival && this.onChiefRival) {
+          const weight = Math.round(weighStats(this.rival.stats));
+          this.onChiefRival({
+            weight,
+            cage: 0,
+            pressure: 'stock',
+            over: weight > CLASS_WEIGHT
           });
         }
       }
@@ -5198,6 +6475,10 @@ export class DragStrip {
         player.traction = (0.55 + 0.45 * warm) * fresh
           * Math.max(0.85, Math.min(1.15, 0.85 + 0.15 * heft));
 
+        // A rev limiter holds the chip at the two-step, so the car comes off the
+        // green cleaner, with less of the rear set spinning up under it.
+        player.traction *= 1 + 0.015 * this.revLimiter();
+
         // The corner weights are read before the car goes up on the line: a car
         // stood square on its pads leaves the line straight, and one still out of
         // square pulls to one side under the green and has to be gathered up.
@@ -5216,11 +6497,32 @@ export class DragStrip {
           if (this.onCook) this.onCook(tyreTemp(player.tyresHeat));
         }
 
+        // The scattershield round the clutch is read off the car before the
+        // green: every level of it holds the clutch in harder, so the car takes
+        // the launch harder and is less likely to let go on the line.
+        const held = this.getStats ? this.getStats() : null;
+        const shield = Math.max(0, Math.min(CLUTCH_LEVELS, Number(held && held.shield) || 0));
+        const holds = Math.max(0, Math.min(1, Number(held && held.clutch) || 0));
+
         if (this.launchRev >= CHIEF_REVS - CHIEF_BAND) {
           const kick = LAUNCH_KICK * (0.55 + 0.45 * warm) * fresh
-            * Math.max(0.9, Math.min(1.1, 1.4 - 0.4 * heft));
+            * Math.max(0.9, Math.min(1.1, 1.4 - 0.4 * heft))
+            * (1 + 0.02 * shield);
           player.vx += Math.sin(player.heading) * kick;
           player.vz += Math.cos(player.heading) * kick;
+        }
+
+        // A hard launch on a car with nothing round the clutch can let it go as
+        // the green drops: the car is held while it picks up again, and the run
+        // loses the moment it took with it.
+        this.clutchLet = false;
+        this.clutch = 0;
+
+        if (this.launchRev >= CHIEF_REVS - CHIEF_BAND
+            && Math.random() < CLUTCH_LET * holds) {
+          this.clutchLet = true;
+          this.clutch = CLUTCH_TIME;
+          if (this.onClutch) this.onClutch();
         }
 
         // A shot of the bottle is asked for with the boost held as the tree
@@ -5297,9 +6599,10 @@ export class DragStrip {
       }
     }
 
-    // The reaction off the green is read as the car first rolls off the line.
+    // The reaction off the green is read as the car first rolls off the line,
+    // with the moment the delay box held it put on top of it.
     if (this.reaction === null && Math.abs(player.speed) > 2) {
-      this.reaction = this.runTime;
+      this.reaction = this.runTime + this.boxTime();
     }
 
     // Holding the brake in past the green bogs the car for a moment: the
@@ -5319,6 +6622,15 @@ export class DragStrip {
       player.speed = 0;
     }
 
+    // The clutch that let go on the line holds the car for a moment as it picks
+    // up again, so the run is a slower one by the moment that was lost.
+    if (this.clutch > 0) {
+      this.clutch = Math.max(0, this.clutch - dt);
+      player.vx = 0;
+      player.vz = 0;
+      player.speed = 0;
+    }
+
     // The split at sixty feet off the line: the first mark of the pass, so a
     // launch that spins off the green is read there as well as off the clock.
     if (this.sixtyTime === null && player.position.x > START.x + SIXTY_FEET) {
@@ -5326,7 +6638,10 @@ export class DragStrip {
     }
 
     if (this.playerTime === null && player.position.x > FINISH.x) {
-      this.playerTime = this.runTime;
+      // The clock of the run starts when the car does: the moment the delay box
+      // held it on the green is taken off it, so a dial-in run is held closer to
+      // its number.
+      this.playerTime = Math.max(0.05, this.runTime - this.boxTime());
       this.playerSpeed = Math.round(Math.abs(player.speed) * 3.6);
 
       // Through the trap over the limit, and its light goes for a moment. A pass

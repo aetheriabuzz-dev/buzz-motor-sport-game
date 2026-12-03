@@ -57,6 +57,16 @@ html, body {
     0 8px 18px rgba(0, 0, 0, 0.45);
 }
 
+/* The crew over the glass of the mirror: a small canvas on top of the view the
+   cars behind are marked on, in the paint each of them wears, laid over the
+   mirror's own frame and dark where they have not been called out. */
+.bm-mirror-crew {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
 /* Three has no text and no hit-testing, so every control and readout is a DOM
    element sitting over the canvas. The layer itself is transparent to touch —
    only its children take input — otherwise it would swallow every tap meant
@@ -107,12 +117,25 @@ html, body {
 /* A readout sits over the world and must never eat a tap meant for the road. */
 #hud > .hud-text,
 #hud > .bm-minimap,
+#hud > .bm-crew-gap,
 #hud > .bm-bar,
 #hud > .bm-fuelgauge,
 #hud > .bm-flash,
 #hud > .bm-heat,
 #hud > .bm-chase {
   pointer-events: none;
+}
+
+/* The distance the player has left the crew by, under the corner map. */
+.bm-crew-gap {
+  position: absolute;
+  top: 132px;
+  right: 12px;
+  font-size: 9px;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: rgba(255, 232, 184, 0.62);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
 }
 
 .bm-minimap {
@@ -122,6 +145,62 @@ html, body {
   border-radius: 16px;
   border: 1px solid rgba(255, 194, 61, 0.28);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+
+/* The clock of the night beside the corner map: the hour the city is at, read
+   on the dial in gold from the sunset through to the morning. Its hand sweeps ten
+   hours of the night across a twelve-hour face. */
+.bm-nightclock {
+  position: absolute;
+  top: 10px;
+  right: 136px;
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 194, 61, 0.32);
+  background: radial-gradient(circle at 50% 45%, rgba(26, 15, 38, 0.92), rgba(14, 8, 22, 0.8));
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
+/* The twelve hours marked round the face, faint gold under the hand. */
+.bm-nightclock-face {
+  position: absolute;
+  inset: 4px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 214, 122, 0.22);
+  background: repeating-conic-gradient(
+    rgba(255, 214, 122, 0.55) 0deg 1.5deg,
+    transparent 1.5deg 30deg
+  );
+  -webkit-mask: radial-gradient(circle, transparent 0 60%, #000 61%);
+  mask: radial-gradient(circle, transparent 0 60%, #000 61%);
+}
+
+/* The hour hand, in gold, turned round the middle of the dial. */
+.bm-nightclock-hand {
+  position: absolute;
+  left: 50%;
+  bottom: 50%;
+  width: 2px;
+  height: 15px;
+  border-radius: 999px;
+  background: linear-gradient(0deg, #ffc23d, #ffe9b8);
+  box-shadow: 0 0 6px rgba(255, 194, 61, 0.6);
+  transform-origin: 50% 100%;
+  transform: translateX(-50%);
+}
+
+.bm-nightclock-hub {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 999px;
+  background: #ffc23d;
+  box-shadow: 0 0 6px rgba(255, 194, 61, 0.7);
 }
 
 .bm-bar {
@@ -228,6 +307,125 @@ html, body {
   text-transform: uppercase;
   color: rgba(255, 232, 184, 0.62);
   transition: color 120ms linear;
+}
+
+/* The shift light beside the speed: a small amber light that comes on at the
+   revs the car should be let off at, and brighter past it. It sits on the rim
+   of the rev counter. */
+.bm-shift {
+  position: absolute;
+  left: 50%;
+  bottom: 145px;
+  width: 12px;
+  height: 12px;
+  margin-left: 94px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #ffe9a8, #ffc23d 55%, #ff8a3d);
+  box-shadow: 0 0 10px rgba(255, 194, 61, 0.85), 0 0 24px rgba(255, 138, 61, 0.5);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 70ms linear, transform 70ms linear;
+}
+
+/* The rev counter beside the speed: a dial whose red needle sweeps with the
+   revs, the redline marked in gold on its face, and the shift light on its
+   rim. */
+.bm-rev {
+  position: absolute;
+  left: 50%;
+  bottom: 104px;
+  width: 56px;
+  height: 56px;
+  margin-left: 56px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 38%, #2a1e3c, #120c1c 72%);
+  border: 1px solid rgba(255, 194, 61, 0.45);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+.bm-rev-face {
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  border: 1px solid rgba(247, 241, 255, 0.14);
+}
+
+/* The redline on the face, marked in gold at the end of the sweep. */
+.bm-rev-mark {
+  position: absolute;
+  left: calc(50% - 1px);
+  top: 3px;
+  width: 2px;
+  height: 9px;
+  border-radius: 1px;
+  background: #ffc23d;
+  transform-origin: 50% 25px;
+}
+
+.bm-rev-mark.is-end {
+  transform: rotate(120deg);
+  background: #ff8a3d;
+}
+
+.bm-rev-mark:not(.is-end) {
+  transform: rotate(77deg);
+}
+
+.bm-rev-needle {
+  position: absolute;
+  left: calc(50% - 1px);
+  bottom: 50%;
+  width: 2px;
+  height: 21px;
+  border-radius: 1px;
+  background: linear-gradient(to top, rgba(255, 59, 48, 0.85), #ff3b30);
+  box-shadow: 0 0 6px rgba(255, 59, 48, 0.6);
+  transform-origin: 50% 100%;
+  transform: rotate(-120deg);
+  transition: transform 60ms linear;
+}
+
+.bm-rev-hub {
+  position: absolute;
+  left: calc(50% - 3px);
+  bottom: calc(50% - 3px);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffd479;
+}
+
+/* The lap delta above the speed: the gap to the best lap on the route at the
+   same point of the lap, gold while the car is ahead of it and red behind it.
+   A lap that beats the best flashes it as the record falls. */
+.bm-delta {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 174px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 1px;
+  color: #ffd479;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+}
+
+.bm-delta.is-behind {
+  color: #ff5a3d;
+}
+
+.bm-delta.is-record {
+  animation: bm-delta-record 1.4s ease-out;
+}
+
+@keyframes bm-delta-record {
+  0% { transform: scale(1); }
+  16% { transform: scale(1.3); text-shadow: 0 0 24px rgba(255, 194, 61, 1); }
+  100% { transform: scale(1); text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85); }
 }
 
 .bm-flash {
@@ -743,8 +941,11 @@ html, body {
 .bm-daybook-close,
 .bm-ledger-close,
 .bm-decal-close,
+.bm-livery-close,
 .bm-album-close,
 .bm-fleet-close,
+.bm-crewboard-close,
+.bm-logbook-close,
 .bm-fuel-close,
 .bm-builder-close,
 .bm-driver-close,
@@ -752,6 +953,13 @@ html, body {
 .bm-calendar-close,
 .bm-slips-close,
 .bm-trophy-close,
+.bm-record-close,
+.bm-club-close,
+.bm-hall-close,
+.bm-night-close,
+.bm-programme-close,
+.bm-radio-close,
+.bm-calls-close,
 .bm-tree-close {
   width: 40px;
   height: 40px;
@@ -868,6 +1076,48 @@ html, body {
   background-position: center;
   background-repeat: no-repeat;
   background-size: 58%;
+}
+
+.bm-map-tower {
+  position: absolute;
+  transform: translate(-50%, -12px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.bm-map-tower-icon {
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 194, 61, 0.5);
+  background-color: rgba(255, 194, 61, 0.16);
+  background-image: var(--icon-timer);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 62%;
+}
+
+.bm-map-lockup {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.bm-map-lockup-icon {
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 194, 61, 0.5);
+  background-color: rgba(255, 194, 61, 0.16);
+  background-image: var(--icon-lock);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 62%;
 }
 
 .bm-map-sheet {
@@ -1257,6 +1507,59 @@ html, body {
   opacity: 1;
 }
 
+/* ---- the arrow round Crenshaw ------------------------------------------- */
+/* Up while the regulars are out with the player: the way the ring runs from the
+   nose of the car, the corner coming up named beside it and how far off it is. */
+
+#hud > .bm-cruise {
+  position: absolute;
+  left: 14px;
+  top: 244px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: min(196px, 52%);
+  padding: 7px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 194, 61, 0.3);
+  background: rgba(14, 9, 22, 0.75);
+  pointer-events: none;
+}
+
+.bm-cruise-arrow {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 194, 61, 0.5);
+  background: rgba(255, 194, 61, 0.14);
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 32px;
+  text-align: center;
+  color: #ffd479;
+}
+
+.bm-cruise-info {
+  min-width: 0;
+}
+
+.bm-cruise-call {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  color: #fff6e2;
+  white-space: nowrap;
+}
+
+.bm-cruise-meta {
+  font-size: 10px;
+  letter-spacing: 0.6px;
+  color: rgba(247, 241, 255, 0.7);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 /* ---- the police scanner ------------------------------------------------ */
 /* Which way the nearest cruiser lies, under the heat meter. */
 
@@ -1306,6 +1609,133 @@ html, body {
   font-variant-numeric: tabular-nums;
 }
 
+/* ---- the plates on the car ---------------------------------------------- */
+/* A tray taken at the diner counter and run out to the rows: what is left of the
+   time it stays hot, and how far the drive-in still is. */
+
+#hud > .bm-plates {
+  position: absolute;
+  top: 254px;
+  right: 12px;
+  width: 132px;
+  padding: 7px 9px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 194, 61, 0.3);
+  background: rgba(14, 9, 22, 0.75);
+  pointer-events: none;
+  text-align: right;
+}
+
+.bm-plates-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.bm-plates-label {
+  font-size: 9px;
+  letter-spacing: 1.8px;
+  text-transform: uppercase;
+  color: rgba(255, 154, 122, 0.85);
+}
+
+.bm-plates-time {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: #ffd479;
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-plates-bar {
+  margin-top: 5px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 194, 61, 0.16);
+  overflow: hidden;
+}
+
+.bm-plates-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 2px;
+  background: #ffd479;
+  transition: width 0.2s linear;
+}
+
+.bm-plates.is-low .bm-plates-time,
+.bm-plates.is-out .bm-plates-time {
+  color: #ff9a3d;
+}
+
+.bm-plates.is-low .bm-plates-fill,
+.bm-plates.is-out .bm-plates-fill {
+  background: #ff9a3d;
+}
+
+.bm-plates.is-out .bm-plates-time {
+  color: #ff5a3d;
+}
+
+.bm-plates.is-out .bm-plates-fill {
+  background: #ff5a3d;
+}
+
+.bm-plates-meta {
+  margin-top: 4px;
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  color: rgba(247, 241, 255, 0.7);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- the scanner's word on the drive-in ---------------------------------- */
+/* A cruiser called down to the lot while the picture is running, with the seconds
+   before it arrives counted down and the call going red as it gets near. */
+
+#hud > .bm-lotwarn {
+  position: absolute;
+  top: 322px;
+  right: 12px;
+  width: 132px;
+  padding: 7px 9px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 90, 61, 0.4);
+  background: rgba(14, 9, 22, 0.78);
+  pointer-events: none;
+  text-align: right;
+}
+
+.bm-lotwarn.is-near {
+  border-color: rgba(255, 90, 61, 0.8);
+}
+
+.bm-lotwarn-label {
+  font-size: 9px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: rgba(255, 154, 122, 0.85);
+}
+
+.bm-lotwarn-call {
+  font-size: 10px;
+  letter-spacing: 0.4px;
+  color: rgba(247, 241, 255, 0.78);
+}
+
+.bm-lotwarn-clock {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: #ff9a3d;
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-lotwarn.is-near .bm-lotwarn-clock {
+  color: #ff5a3d;
+}
+
 /* ---- photo mode --------------------------------------------------------- */
 /* Nothing on the screen but the car, the shutter and the way out. */
 
@@ -1350,6 +1780,29 @@ html, body {
   transform: translateX(-50%) scale(0.94);
 }
 
+/* Beside the shutter: the wide shot of the street from where the camera
+   stands, smaller than the shutter and clear of the middle of the screen. */
+.bm-photo-wide {
+  position: absolute;
+  left: calc(50% + 52px);
+  bottom: 46px;
+  width: 54px;
+  height: 54px;
+  padding: 0;
+  border: 2px solid rgba(255, 194, 61, 0.8);
+  border-radius: 50%;
+  background-color: rgba(18, 10, 28, 0.6);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 50%;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.bm-photo-wide:active {
+  transform: scale(0.94);
+}
+
 .bm-photo-exit {
   position: absolute;
   top: 14px;
@@ -1365,6 +1818,53 @@ html, body {
   background-size: 50%;
   pointer-events: auto;
   cursor: pointer;
+}
+
+
+/* ---- the camera in the shop --------------------------------------------- */
+/* The sheet and the readouts are off the screen while the camera is out of its
+   three-quarter view: the car alone, with the shutter under it. */
+
+#hud > .bm-shot {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.bm-shot-note {
+  position: absolute;
+  top: 18px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 11px;
+  letter-spacing: 2.2px;
+  text-transform: uppercase;
+  color: rgba(255, 232, 184, 0.78);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+}
+
+.bm-shot-button {
+  position: absolute;
+  left: 50%;
+  bottom: 38px;
+  transform: translateX(-50%);
+  width: 68px;
+  height: 68px;
+  padding: 0;
+  border: 2px solid rgba(255, 194, 61, 0.8);
+  border-radius: 50%;
+  background-color: rgba(18, 10, 28, 0.6);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 50%;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.bm-shot-button:active {
+  transform: translateX(-50%) scale(0.94);
 }
 
 
@@ -1805,6 +2305,12 @@ html, body {
   box-shadow: 0 0 0 2px rgba(255, 212, 121, 0.35);
 }
 
+.bm-decal-preset.is-on {
+  border-color: #ffd479;
+  color: #ffe9b8;
+  box-shadow: 0 0 0 2px rgba(255, 212, 121, 0.35);
+}
+
 .bm-decal-foot {
   display: flex;
   align-items: center;
@@ -1830,6 +2336,238 @@ html, body {
   letter-spacing: 1.2px;
   text-transform: uppercase;
   color: rgba(247, 241, 255, 0.5);
+}
+
+
+/* ---- the livery editor -------------------------------------------------- */
+/* The split across the body, the stripe down the doors and the racing number
+   on them, with a small car in profile on the left repainting as they are
+   picked, the picks in rows of chips on the right and what they come to below. */
+
+.bm-livery {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background: radial-gradient(circle at 50% 18%, rgba(58, 24, 78, 0.98), rgba(14, 8, 22, 0.99));
+  box-shadow: inset 0 0 0 2px rgba(255, 194, 61, 0.55);
+  color: #f7f1ff;
+}
+
+.bm-livery-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-livery-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+.bm-livery-cash {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffc23d;
+}
+
+.bm-livery-main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bm-livery-board {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px 14px 22px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(20, 14, 30, 0.9), rgba(30, 20, 44, 0.9));
+  border: 1px solid rgba(255, 194, 61, 0.22);
+}
+
+.bm-livery-car {
+  position: relative;
+  width: 100%;
+  max-width: 240px;
+  height: 118px;
+}
+
+.bm-livery-shell {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  bottom: 32px;
+  height: 44px;
+  border-radius: 8px 14px 4px 4px;
+  box-shadow: inset 0 -10px 14px rgba(0, 0, 0, 0.35);
+}
+
+.bm-livery-roof {
+  position: absolute;
+  left: 24%;
+  right: 30%;
+  bottom: 72px;
+  height: 34px;
+  border-radius: 12px 12px 0 0;
+  box-shadow: inset 0 -6px 10px rgba(0, 0, 0, 0.3);
+}
+
+.bm-livery-sill {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  bottom: 32px;
+  height: 15px;
+  border-radius: 0 0 6px 6px;
+}
+
+.bm-livery-strip {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  bottom: 52px;
+  height: 0;
+  background: none;
+}
+
+.bm-livery-strip.is-thin {
+  height: 3px;
+  background: #f2eee6;
+}
+
+.bm-livery-strip.is-thick {
+  height: 9px;
+  background: #f2eee6;
+}
+
+.bm-livery-strip.is-scalloped {
+  height: 15px;
+  background: repeating-linear-gradient(115deg, #f2eee6 0 7px, transparent 7px 16px);
+}
+
+.bm-livery-num {
+  position: absolute;
+  right: 16%;
+  bottom: 38px;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #f2eee6;
+}
+
+.bm-livery-wheel {
+  position: absolute;
+  bottom: 16px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #2a2436 42%, #101014 46%);
+  border: 2px solid rgba(200, 204, 214, 0.5);
+}
+
+.bm-livery-wheel.is-front {
+  left: 22%;
+}
+
+.bm-livery-wheel.is-back {
+  right: 22%;
+}
+
+.bm-livery-picks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bm-livery-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.bm-livery-label {
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: rgba(255, 212, 121, 0.78);
+}
+
+.bm-livery-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bm-livery-chip {
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 194, 61, 0.3);
+  border-radius: 9px;
+  background: rgba(255, 194, 61, 0.1);
+  color: #ffd479;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.bm-livery-chip:active {
+  transform: scale(0.96);
+}
+
+.bm-livery-chip.is-on {
+  border-color: #ffd479;
+  color: #ffe9b8;
+  box-shadow: 0 0 0 2px rgba(255, 212, 121, 0.35);
+}
+
+.bm-livery-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-livery-foot .bm-btn {
+  margin: 0;
+  flex: 1;
+}
+
+.bm-livery-cost {
+  min-width: 96px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 800;
+  color: #ffd479;
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-livery-note {
+  font-size: 10px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.5);
+}
+
+@media (min-width: 720px) {
+  .bm-livery-main {
+    display: grid;
+    grid-template-columns: 1fr 1.15fr;
+    align-items: start;
+  }
 }
 
 
@@ -1917,8 +2655,55 @@ html, body {
   object-fit: cover;
 }
 
-.bm-album-caption {
+/* The car and the place under a shot, with what a buyer will give for it
+   beside them: the shot goes for that money and comes out of the album. */
+.bm-album-foot {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
   padding: 0 3px;
+}
+
+.bm-album-caption {
+  flex: 1;
+  min-width: 0;
+}
+
+.bm-album-sell {
+  flex: none;
+  padding: 4px 8px;
+  border: 1px solid rgba(255, 194, 61, 0.45);
+  border-radius: 8px;
+  background: rgba(255, 194, 61, 0.12);
+  color: #ffd479;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  cursor: pointer;
+}
+
+.bm-album-sell:active {
+  background: rgba(255, 194, 61, 0.26);
+}
+
+/* The magazine's buyer under the shot of the week: it pays more for the shot
+   than the shop does, and it is gone once the shot has been sold to it. */
+.bm-album-magazine {
+  padding: 4px 8px;
+  border: 1px solid rgba(255, 236, 196, 0.7);
+  border-radius: 8px;
+  background: rgba(255, 194, 61, 0.18);
+  color: #ffe9b8;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  cursor: pointer;
+}
+
+.bm-album-magazine:active {
+  background: rgba(255, 194, 61, 0.34);
 }
 
 .bm-album-car {
@@ -1927,6 +2712,20 @@ html, body {
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The crew mark on a shot taken with them out on the road, beside the car. */
+.bm-album-crew {
+  margin-left: 5px;
+  padding: 1px 5px;
+  border: 1px solid rgba(255, 194, 61, 0.5);
+  border-radius: 7px;
+  background: rgba(255, 194, 61, 0.14);
+  font-size: 8px;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: #ffc23d;
+  vertical-align: middle;
 }
 
 .bm-album-place {
@@ -1951,6 +2750,61 @@ html, body {
   background-repeat: no-repeat;
   background-size: 55%;
   cursor: pointer;
+}
+
+/* The pin on each shot: the one pinned hangs on the wall of the shop in place
+   of the newest, and it stays lit gold there until another is pinned. */
+.bm-album-pin {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid rgba(255, 194, 61, 0.6);
+  border-radius: 50%;
+  background-color: rgba(18, 10, 28, 0.72);
+  background-image: var(--icon-pin);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 55%;
+  cursor: pointer;
+}
+
+.bm-album-pin.is-on {
+  border-color: rgba(255, 236, 196, 0.95);
+  background-color: rgba(255, 194, 61, 0.85);
+  box-shadow: 0 0 14px rgba(255, 194, 61, 0.7);
+}
+
+.bm-album-tile.is-pinned .bm-album-shot {
+  border-color: rgba(255, 194, 61, 0.95);
+  box-shadow: 0 0 0 1px rgba(255, 194, 61, 0.6);
+}
+
+/* The shot of the week, first in the album, and the score it took it there on:
+   the tile is ringed in gold and the score is written in it. */
+.bm-album-tile.is-best .bm-album-shot {
+  border-color: rgba(255, 226, 160, 1);
+  box-shadow: 0 0 0 2px rgba(255, 194, 61, 0.75), 0 0 18px rgba(255, 194, 61, 0.35);
+}
+
+.bm-album-score {
+  margin-top: 2px;
+  font-size: 9px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(255, 232, 184, 0.72);
+}
+
+.bm-album-score.is-best {
+  font-weight: 700;
+  color: #ffd479;
+}
+
+/* A shot of a week that has gone by sits greyed out under this week's. */
+.bm-album-tile.is-old {
+  opacity: 0.45;
 }
 
 /* One shot across the whole screen, with what it was of under it. */
@@ -1993,6 +2847,54 @@ html, body {
   margin-top: 4px;
   font-size: 14px;
   font-weight: 800;
+  color: #ffd479;
+}
+
+/* The crew named under a shot opened across the screen, which says they were in
+   it, so a picture taken on the road is kept and read as theirs. */
+.bm-album-full-crew {
+  margin-top: 4px;
+  font-size: 9px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: #ffc23d;
+}
+
+/* The shot kept on the phone from the full screen: a save button under it, and
+   the note beside the button that says it has been saved for a moment. */
+.bm-album-save-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.bm-album-save {
+  padding: 7px 12px;
+  border: 1px solid rgba(255, 194, 61, 0.45);
+  border-radius: 10px;
+  background: rgba(255, 194, 61, 0.12);
+  color: #ffd479;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.bm-album-save:active {
+  background: rgba(255, 194, 61, 0.26);
+}
+
+.bm-album-saved {
+  font-size: 9px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: rgba(255, 232, 184, 0.62);
+}
+
+.bm-album-saved.is-on {
   color: #ffd479;
 }
 
@@ -2388,6 +3290,674 @@ html, body {
 
 .bm-fleet-need { color: #ffb03d; }
 .bm-fleet-set { color: #ffd479; }
+
+
+/* ---- the crew board ----------------------------------------------------- */
+/* The two cars that ride with the player, a row a car: the car and the paint it
+   wears on the left with the night it last rode, the laps it has followed and the
+   farthest it has been left behind in the middle, and the shots taken with it and
+   what they fetched on the right, with a light that calls it out or sends it
+   home. The bottom carries what the two have come to together. */
+
+.bm-crewboard {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: radial-gradient(circle at 50% 18%, rgba(58, 24, 78, 0.98), rgba(14, 8, 22, 0.99));
+  box-shadow: inset 0 0 0 2px rgba(255, 194, 61, 0.55);
+  color: #f7f1ff;
+}
+
+.bm-crewboard-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-crewboard-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+.bm-crewboard-cash {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffc23d;
+}
+
+.bm-crewboard-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.bm-crewboard-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.045);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+/* A car out on the road with the player is lit gold on the board. */
+.bm-crewboard-row.is-out {
+  border-color: rgba(255, 194, 61, 0.45);
+  background: rgba(255, 194, 61, 0.09);
+}
+
+.bm-crewboard-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.bm-crewboard-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* The paint it wears, as a small square of it beside the car. */
+.bm-crewboard-swatch {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.bm-crewboard-car {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bm-crewboard-night {
+  font-size: 9px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.5);
+}
+
+.bm-crewboard-follow {
+  width: 92px;
+}
+
+.bm-crewboard-laps {
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffe9b8;
+}
+
+.bm-crewboard-farthest {
+  font-size: 9px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: rgba(255, 212, 121, 0.7);
+}
+
+.bm-crewboard-shots {
+  width: 78px;
+  text-align: right;
+}
+
+.bm-crewboard-count {
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffe9b8;
+}
+
+.bm-crewboard-worth {
+  font-size: 9px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: rgba(255, 212, 121, 0.7);
+}
+
+/* The light on the row: that car out of the forecourt, or home again. */
+.bm-crewboard-light {
+  flex: none;
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 194, 61, 0.45);
+  border-radius: 8px;
+  background: rgba(255, 194, 61, 0.12);
+  color: #ffd479;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.bm-crewboard-light.is-home {
+  border-color: rgba(255, 236, 196, 0.55);
+  background: rgba(255, 194, 61, 0.22);
+}
+
+.bm-crewboard-light:active {
+  background: rgba(255, 194, 61, 0.32);
+}
+
+/* The cars of the shop one of them can be put in, in a row under its own: a chip
+   a car, the one it rides in lit gold, and a car sitting in the impound yard
+   dulled and not to be picked. */
+
+.bm-crewboard-rides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: -2px 0 10px;
+  padding: 0 12px;
+}
+
+.bm-crewboard-ride {
+  padding: 5px 9px;
+  border: 1px solid rgba(255, 194, 61, 0.28);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(247, 241, 255, 0.72);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  cursor: pointer;
+}
+
+.bm-crewboard-ride.is-on {
+  border-color: rgba(255, 194, 61, 0.75);
+  background: rgba(255, 194, 61, 0.18);
+  color: #ffe9b8;
+}
+
+.bm-crewboard-ride.is-held {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.03);
+  color: rgba(247, 241, 255, 0.32);
+  cursor: default;
+}
+
+.bm-crewboard-ride:active {
+  background: rgba(255, 194, 61, 0.3);
+}
+
+.bm-crewboard-foot,
+.bm-crewboard-most {
+  font-size: 9px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: rgba(255, 232, 184, 0.62);
+}
+
+.bm-crewboard-most {
+  color: #ffd479;
+}
+
+
+/* ---- the radio board in the garage -------------------------------------- */
+/* The set in the car, a row a channel: the shop, the strip and the harbour, each
+   with the night it was last called up on, how far off the nearest of the crew is
+   from it and a button that calls them up. A channel the crew are within a street
+   of is lit gold, and the bottom carries what they last said on the channel. */
+
+.bm-radio {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: radial-gradient(circle at 50% 18%, rgba(58, 24, 78, 0.98), rgba(14, 8, 22, 0.99));
+  box-shadow: inset 0 0 0 2px rgba(255, 194, 61, 0.55);
+  color: #f7f1ff;
+}
+
+.bm-radio-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-radio-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+.bm-radio-cash {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffc23d;
+}
+
+.bm-radio-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.bm-radio-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 12px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.045);
+}
+
+/* A channel the crew are within a street of is lit gold on the board. */
+.bm-radio-row.is-on {
+  border-color: rgba(255, 194, 61, 0.45);
+  background: rgba(255, 194, 61, 0.09);
+}
+
+.bm-radio-icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+}
+
+.bm-radio-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.bm-radio-name {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.bm-radio-night {
+  font-size: 9px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.5);
+}
+
+/* The signal meter on a channel: the bars filled by how near the crew are to the
+   place it is called up at, lit gold within a street of it and dulled while they
+   are all home under the shop door. */
+.bm-radio-meter {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+}
+
+.bm-radio-bar {
+  width: 4px;
+  height: 14px;
+  border-radius: 1px;
+  background: rgba(247, 241, 255, 0.14);
+}
+
+.bm-radio-bar.is-lit {
+  background: rgba(255, 212, 121, 0.45);
+}
+
+.bm-radio-meter.is-near .bm-radio-bar.is-lit {
+  background: #ffc23d;
+}
+
+.bm-radio-back {
+  width: 62px;
+  text-align: right;
+  font-size: 9px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: rgba(255, 212, 121, 0.7);
+}
+
+/* The two things a channel row does: the crew called up on it, or the set put
+   down and the two of them sent home under the shop door. */
+.bm-radio-acts {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bm-radio-acts .bm-btn.small {
+  min-width: 0;
+  padding: 8px 10px;
+  font-size: 10px;
+  letter-spacing: 0.8px;
+}
+
+.bm-radio-foot {
+  font-size: 9px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: rgba(255, 232, 184, 0.62);
+}
+
+/* ---- the call log in the garage ----------------------------------------- */
+/* Every call made on the radio, newest first, a row a call: the channel and the
+   car that answered on the left, what was said on the radio in the middle, and the
+   night and the hour on the right, the newest of them lit gold. The bottom carries
+   what the week has come to and which channel was used most. */
+
+.bm-calls {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: radial-gradient(circle at 50% 18%, rgba(58, 24, 78, 0.98), rgba(14, 8, 22, 0.99));
+  box-shadow: inset 0 0 0 2px rgba(255, 194, 61, 0.55);
+  color: #f7f1ff;
+}
+
+.bm-calls-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-calls-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+.bm-calls-cash {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffc23d;
+}
+
+.bm-calls-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.bm-calls-empty {
+  padding: 14px 12px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: rgba(247, 241, 255, 0.5);
+}
+
+.bm-calls-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.045);
+}
+
+/* The newest call in the log is the one lit gold. */
+.bm-calls-row.is-new {
+  border-color: rgba(255, 194, 61, 0.45);
+  background: rgba(255, 194, 61, 0.09);
+}
+
+.bm-calls-who {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 104px;
+}
+
+.bm-calls-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+}
+
+.bm-calls-names {
+  min-width: 0;
+}
+
+.bm-calls-channel {
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.bm-calls-car {
+  font-size: 9px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.5);
+}
+
+.bm-calls-said {
+  flex: 1;
+  min-width: 0;
+  font-size: 10px;
+  line-height: 1.35;
+  color: rgba(247, 241, 255, 0.8);
+}
+
+.bm-calls-when {
+  flex: none;
+  width: 76px;
+  text-align: right;
+}
+
+.bm-calls-hour {
+  font-size: 10px;
+  font-weight: 700;
+  color: rgba(255, 212, 121, 0.8);
+}
+
+.bm-calls-night {
+  font-size: 9px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.5);
+}
+
+.bm-calls-foot {
+  font-size: 9px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: rgba(255, 232, 184, 0.62);
+}
+
+
+/* ---- the crew's logbook in the garage ------------------------------------ */
+/* Every thing the crew did out on the road, newest first, the rows of one night
+   kept together under its heading: the small symbol and what it was on the left,
+   the place it happened in the middle, and the night and the hour on the right.
+   The bottom carries what the week has come to. */
+
+.bm-logbook {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: radial-gradient(circle at 50% 18%, rgba(58, 24, 78, 0.98), rgba(14, 8, 22, 0.99));
+  box-shadow: inset 0 0 0 2px rgba(255, 194, 61, 0.55);
+  color: #f7f1ff;
+}
+
+.bm-logbook-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-logbook-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+/* The night of the week the book is on, beside the title. */
+.bm-logbook-night {
+  overflow: hidden;
+  font-size: 9px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: rgba(255, 232, 184, 0.62);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bm-logbook-cash {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffc23d;
+}
+
+.bm-logbook-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bm-logbook-empty {
+  padding: 22px 14px;
+  border-radius: 12px;
+  border: 1px dashed rgba(255, 194, 61, 0.28);
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgba(247, 241, 255, 0.6);
+}
+
+/* The night the rows under it were lived in. */
+.bm-logbook-heading {
+  margin-top: 4px;
+  font-size: 9px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: rgba(255, 232, 184, 0.5);
+}
+
+.bm-logbook-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* The symbol of the thing, a small gold letter beside what it was. */
+.bm-logbook-mark {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 194, 61, 0.35);
+  background: rgba(255, 194, 61, 0.12);
+  text-align: center;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 20px;
+  color: #ffd479;
+}
+
+.bm-logbook-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.bm-logbook-what {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* What a fill came to, out of the crew's own pockets. */
+.bm-logbook-cost {
+  font-size: 9px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(255, 212, 121, 0.7);
+}
+
+.bm-logbook-place {
+  width: 96px;
+  text-align: right;
+  overflow: hidden;
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.62);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bm-logbook-when {
+  width: 72px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-logbook-hour {
+  font-size: 12px;
+  font-weight: 800;
+  color: #ffd479;
+}
+
+.bm-logbook-day {
+  overflow: hidden;
+  font-size: 9px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.5);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bm-logbook-foot {
+  font-size: 9px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: rgba(255, 232, 184, 0.62);
+}
 
 
 /* ---- rain on the glass -------------------------------------------------- */
@@ -3208,6 +4778,666 @@ html, body {
   letter-spacing: 1.4px;
   text-transform: uppercase;
   color: rgba(255, 138, 106, 0.8);
+}
+
+
+
+/* ---- the grudge record book in the garage --------------------------------- */
+/* Every rung of the grudge ladder taken off, newest first: the rival it was taken
+   off, the stake on the line and the clock, with the night the whole ladder was
+   cleared written in gold across the top. */
+
+.bm-record {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: radial-gradient(circle at 50% 18%, rgba(58, 24, 78, 0.98), rgba(14, 8, 22, 0.99));
+  box-shadow: inset 0 0 0 2px rgba(255, 194, 61, 0.55);
+  color: #f7f1ff;
+}
+
+.bm-record-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-record-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+.bm-record-count {
+  margin-left: auto;
+  font-size: 10px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.6);
+}
+
+/* The night the whole ladder was cleared, gold across the top of the book. */
+.bm-record-cleared {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 194, 61, 0.5);
+  background: linear-gradient(180deg, rgba(255, 194, 61, 0.22), rgba(255, 194, 61, 0.06));
+}
+
+.bm-record-cleared-name {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+.bm-record-cleared-when {
+  margin-left: auto;
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: rgba(255, 233, 184, 0.78);
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-record-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bm-record-empty {
+  padding: 22px 14px;
+  border-radius: 12px;
+  border: 1px dashed rgba(255, 194, 61, 0.28);
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgba(247, 241, 255, 0.6);
+}
+
+.bm-record-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.bm-record-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.bm-record-rival {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bm-record-when {
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.55);
+}
+
+.bm-record-numbers {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-record-clock {
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffd479;
+}
+
+.bm-record-stake {
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  color: rgba(247, 241, 255, 0.62);
+}
+
+
+
+/* ---- the car club board in the garage ------------------------------------ */
+/* The strip's regulars, a row each: the car he brings, the laps of Crenshaw
+   cruised with him and the night of the last of them, the man most cruised with
+   lit gold, and what the club comes to across the bottom. */
+
+.bm-club {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: radial-gradient(circle at 50% 18%, rgba(58, 24, 78, 0.98), rgba(14, 8, 22, 0.99));
+  box-shadow: inset 0 0 0 2px rgba(255, 194, 61, 0.55);
+  color: #f7f1ff;
+}
+
+.bm-club-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-club-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+.bm-club-cash {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffc23d;
+}
+
+.bm-club-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bm-club-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* The regular the player has cruised most with, lit gold. */
+.bm-club-row.is-best {
+  border: 1px solid rgba(255, 194, 61, 0.55);
+  background: linear-gradient(180deg, rgba(255, 194, 61, 0.22), rgba(255, 194, 61, 0.06));
+}
+
+.bm-club-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.bm-club-name {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.bm-club-row.is-best .bm-club-name {
+  color: #ffd479;
+}
+
+.bm-club-car {
+  overflow: hidden;
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.55);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bm-club-numbers {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-club-laps {
+  font-size: 14px;
+  font-weight: 800;
+  color: #ffd479;
+}
+
+.bm-club-night {
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  color: rgba(247, 241, 255, 0.62);
+}
+
+.bm-club-foot {
+  padding: 0 4px;
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: rgba(255, 212, 121, 0.8);
+}
+
+/* ---- the nightlife board in the garage ----------------------------------- */
+/* What is on in Compton tonight, a row a place: a symbol and the name, what is on
+   there and how long it runs, and a way to be taken to it. What is not on tonight
+   is greyed out with the night it comes back. */
+
+.bm-night {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: radial-gradient(circle at 50% 18%, rgba(58, 24, 78, 0.98), rgba(14, 8, 22, 0.99));
+  box-shadow: inset 0 0 0 2px rgba(255, 194, 61, 0.55);
+  color: #f7f1ff;
+}
+
+.bm-night-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-night-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+.bm-night-cash {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffc23d;
+}
+
+.bm-night-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bm-night-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* What is not on tonight: greyed out, with the night it comes back in its place. */
+.bm-night-row.is-off {
+  opacity: 0.45;
+}
+
+.bm-night-icon {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 194, 61, 0.4);
+  background-color: rgba(255, 194, 61, 0.14);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 62%;
+}
+
+.bm-night-info {
+  flex: none;
+  width: 34%;
+  min-width: 0;
+}
+
+.bm-night-name {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.bm-night-where {
+  overflow: hidden;
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.55);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bm-night-doings {
+  flex: 1;
+  min-width: 0;
+}
+
+.bm-night-what {
+  font-size: 11px;
+  color: rgba(247, 241, 255, 0.82);
+}
+
+.bm-night-when {
+  font-size: 10px;
+  letter-spacing: 0.6px;
+  color: #ffd479;
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-night-row.is-off .bm-night-when {
+  color: rgba(247, 241, 255, 0.62);
+}
+
+.bm-night-back {
+  flex: none;
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.55);
+  text-align: right;
+}
+
+.bm-night-foot {
+  padding: 0 4px;
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: rgba(255, 212, 121, 0.8);
+}
+
+/* ---- the hall of fame in the shop ---------------------------------------- */
+/* What the strip has come to: the quickest quarter mile, the quickest pass
+   through the trap, the quickest sixty feet and the most runs in a night, the
+   newest at the top and a row lit gold where the player holds the record. */
+
+.bm-hall {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: radial-gradient(circle at 50% 18%, rgba(58, 24, 78, 0.98), rgba(14, 8, 22, 0.99));
+  box-shadow: inset 0 0 0 2px rgba(255, 194, 61, 0.55);
+  color: #f7f1ff;
+}
+
+.bm-hall-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-hall-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+.bm-hall-cash {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffc23d;
+}
+
+/* The records, one to a row, newest at the top of the hall. */
+.bm-hall-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bm-hall-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 194, 61, 0.3);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* A record nobody has set yet stands greyed out in the hall. */
+.bm-hall-row.is-empty {
+  opacity: 0.42;
+}
+
+/* A record the player holds is lit gold along its row. */
+.bm-hall-row.is-mine {
+  border-color: rgba(255, 194, 61, 0.6);
+}
+
+.bm-hall-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.bm-hall-name {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.bm-hall-car {
+  overflow: hidden;
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.55);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* What the record came to, gold where the player holds it. */
+.bm-hall-value {
+  font-size: 15px;
+  font-weight: 800;
+  font-style: italic;
+  color: #ffd479;
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-hall-row.is-empty .bm-hall-value {
+  color: rgba(247, 241, 255, 0.5);
+}
+
+.bm-hall-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+  font-size: 10px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+}
+
+.bm-hall-kept {
+  color: rgba(247, 241, 255, 0.55);
+}
+
+.bm-hall-yours {
+  margin-left: auto;
+  color: #ffd479;
+}
+
+
+
+/* ---- the race day programme at the strip --------------------------------- */
+/* Every car that could come to the line tonight: the rival and the car it brings,
+   what it comes to on the scales, the cage it carries and the set its rear wheels
+   are pumped to, and the class it runs in. The player's own row is lit gold at
+   the top of it, and the bottom carries the class limit and the night pays. */
+
+.bm-programme {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: radial-gradient(circle at 50% 18%, rgba(58, 24, 78, 0.98), rgba(14, 8, 22, 0.99));
+  box-shadow: inset 0 0 0 2px rgba(255, 194, 61, 0.55);
+  color: #f7f1ff;
+}
+
+.bm-programme-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-programme-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+.bm-programme-cash {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffc23d;
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-programme-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bm-programme-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+/* The player's own car is at the top of the programme, lit gold. */
+.bm-programme-row.is-you {
+  background: rgba(255, 194, 61, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(255, 194, 61, 0.55);
+}
+
+.bm-programme-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.bm-programme-rival {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bm-programme-car {
+  overflow: hidden;
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.55);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bm-programme-specs {
+  flex: none;
+  text-align: right;
+}
+
+.bm-programme-weight {
+  font-size: 13px;
+  font-weight: 800;
+  color: #f7f1ff;
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-programme-set {
+  font-size: 9px;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: rgba(247, 241, 255, 0.55);
+}
+
+/* The class it runs in: gold for a car in it, and amber for one over what the
+   class allows, with what it has to lose. */
+.bm-programme-class {
+  flex: none;
+  width: 84px;
+  text-align: right;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: #ffd479;
+}
+
+.bm-programme-class.is-over {
+  color: #ff9a5a;
+}
+
+/* The class limit under it all, and what the night pays. */
+.bm-programme-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.bm-programme-limit {
+  font-size: 10px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: rgba(255, 212, 121, 0.7);
+}
+
+.bm-programme-pays {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffd479;
+  font-variant-numeric: tabular-nums;
 }
 
 

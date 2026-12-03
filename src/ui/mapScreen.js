@@ -1,11 +1,16 @@
-// The map of Compton: the streets, the four routes as rings, the garage, every
-// rival the player has put away on their own corner, and the car itself.
+// The map of Compton: the streets, the four routes as rings, the quarter mile
+// down Harbor Gateway with its shut-down road, the garage, every rival the player
+// has put away on their own corner, the crew out on the road and the car itself.
 //
 // A route on it is a jump: the car is put down on that start line, in free
-// roam, without driving across the city to get there.
+// roam, without driving across the city to get there. The strip is a jump to the
+// line in the same way, so a night at the strip is found from the map instead of
+// driven to.
 
 import * as progress from '../game/progress.js';
 import { ROUTES, IMPOUND } from '../game/city.js';
+import { START, FINISH, RETURN_ROAD, TOWER } from '../game/dragStrip.js';
+import { LOCK_UP } from '../game/lockUp.js';
 
 const SPAN = 480;
 const GARAGE = { x: -90, z: -150 };
@@ -25,7 +30,7 @@ function timeString(seconds) {
   return `${minutes}:${rest.toFixed(2).padStart(5, '0')}`;
 }
 
-export function showMap({ state, player, onJump, onClose }) {
+export function showMap({ state, player, crew, onJump, onStrip, onClose }) {
   const panel = element('div', 'bm-map');
 
   // ---- the top bar -------------------------------------------------------
@@ -84,6 +89,29 @@ export function showMap({ state, player, onJump, onClose }) {
     frame.appendChild(pin);
   }
 
+  // The quarter mile down Harbor Gateway: a pin over the line, and the jump to
+  // it in free roam so the strip is found from the map instead of driven to.
+  const stripPin = element('button', 'bm-map-pin');
+  stripPin.type = 'button';
+  stripPin.setAttribute('aria-label', 'Jump to the strip');
+  place(stripPin, START.x, START.z);
+  stripPin.addEventListener('click', () => onStrip());
+
+  const stripBest = progress.stripBest(state);
+  stripPin.appendChild(element('span', 'bm-map-pin-dot'));
+  stripPin.appendChild(element('span', 'bm-map-pin-name', 'The Strip'));
+  stripPin.appendChild(element('span', 'bm-map-pin-lap',
+    stripBest ? `¼ mi ${timeString(stripBest.time)}` : '¼ mi —'));
+  frame.appendChild(stripPin);
+
+  // The timing tower over the finish line, its clock read from the line.
+  const tower = element('div', 'bm-map-tower');
+  tower.setAttribute('aria-label', 'Timing tower');
+  tower.appendChild(element('span', 'bm-map-tower-icon'));
+  tower.appendChild(element('span', 'bm-map-pin-name', 'Tower'));
+  place(tower, TOWER.x, START.z);
+  frame.appendChild(tower);
+
   const garage = element('div', 'bm-map-garage');
   garage.setAttribute('aria-label', 'Buzz Motor Sport');
   place(garage, GARAGE.x, GARAGE.z);
@@ -96,6 +124,14 @@ export function showMap({ state, player, onJump, onClose }) {
   impound.appendChild(element('span', 'bm-map-pin-name', 'Impound'));
   place(impound, IMPOUND.x, IMPOUND.z);
   frame.appendChild(impound);
+
+  // The lock-up on the yard, the old car inside it under the sheet.
+  const lockup = element('div', 'bm-map-lockup');
+  lockup.setAttribute('aria-label', 'The lock-up');
+  lockup.appendChild(element('span', 'bm-map-lockup-icon'));
+  lockup.appendChild(element('span', 'bm-map-pin-name', 'Lock-up'));
+  place(lockup, LOCK_UP.x, LOCK_UP.z);
+  frame.appendChild(lockup);
 
   body.appendChild(frame);
   panel.appendChild(body);
@@ -121,6 +157,23 @@ export function showMap({ state, player, onJump, onClose }) {
 
     sheet.appendChild(row);
   }
+
+  // The strip, jumped to from the same sheet as the four routes.
+  const stripRow = element('div', 'bm-map-row');
+  const stripInfo = element('div', 'bm-map-row-info');
+  stripInfo.appendChild(element('div', 'bm-map-row-name', 'The Strip'));
+  stripInfo.appendChild(element('div', 'bm-map-row-lap', stripBest
+    ? `¼ mile ${timeString(stripBest.time)}`
+    : '¼ mile —'));
+  stripRow.appendChild(stripInfo);
+
+  const stripJump = element('button', 'bm-btn small', 'Jump to');
+  stripJump.type = 'button';
+  stripJump.setAttribute('aria-label', 'Jump to the strip');
+  stripJump.addEventListener('click', () => onStrip());
+  stripRow.appendChild(stripJump);
+
+  sheet.appendChild(stripRow);
 
   panel.appendChild(sheet);
   hud().appendChild(panel);
@@ -177,6 +230,44 @@ export function showMap({ state, player, onJump, onClose }) {
       });
       ctx.closePath();
       ctx.stroke();
+    }
+
+    // The quarter mile down Harbor Gateway: the two lanes of the strip, and the
+    // shut-down road that turns back along the shoulder to the start line.
+    ctx.strokeStyle = 'rgba(255, 194, 61, 0.95)';
+    ctx.lineWidth = 1.8;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(toX(START.x), toY(START.z + side * 4.4));
+      ctx.lineTo(toX(FINISH.x), toY(FINISH.z + side * 4.4));
+      ctx.stroke();
+    }
+
+    ctx.setLineDash([5, 5]);
+    ctx.strokeStyle = 'rgba(180, 140, 220, 0.8)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    RETURN_ROAD.forEach((point, index) => {
+      const x = toX(point.x);
+      const y = toY(point.z);
+      if (index === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // The crew out on the road with the player: a dot each where their car is
+    // stood, in the paint it wears, so they are found on the way back.
+    if (crew) {
+      for (const car of crew.cars) {
+        ctx.beginPath();
+        ctx.arc(toX(car.x), toY(car.z), 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = car.colour;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
     }
 
     // The car, as a gold arrow that turns with its heading.

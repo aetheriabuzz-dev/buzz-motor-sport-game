@@ -91,6 +91,52 @@ export class Ghost {
     this.group.rotation.y = path[base + 3] + turn * blend;
   }
 
+  /// How far into the kept lap it was at the point of the lap the car is at
+  /// now, in seconds, or null when there is no lap kept to read it off.
+  ///
+  /// The point is the sample nearest the car, looked for from `from` and a few
+  /// seconds either side of it, so a route that doubles back on itself does
+  /// not jump clear across the lap and read the wrong corner.
+  timeAt(x, z, from = 0) {
+    const path = this.path;
+    if (!path) return null;
+
+    const count = path.length / 4;
+    const start = Math.max(0, Math.min(count - 1, from));
+    const first = Math.max(0, start - 20);
+    const last = Math.min(count, start + 60);
+
+    let best = start;
+    let nearest = Infinity;
+
+    for (let index = first; index < last; index += 1) {
+      const dx = path[index * 4 + 1] - x;
+      const dz = path[index * 4 + 2] - z;
+      const gap = dx * dx + dz * dz;
+      if (gap < nearest) {
+        nearest = gap;
+        best = index;
+      }
+    }
+
+    // The car rarely sits on a sample, so the time is taken between the
+    // sample it is nearest and the one after it, by where it falls along
+    // them, which leaves the readout moving rather than stepping.
+    const base = best * 4;
+    const nextBase = Math.min(count - 1, best + 1) * 4;
+    const spanX = path[nextBase + 1] - path[base + 1];
+    const spanZ = path[nextBase + 2] - path[base + 2];
+    const along = spanX * spanX + spanZ * spanZ;
+
+    let blend = 0;
+    if (along > 0.0001) {
+      blend = ((x - path[base + 1]) * spanX + (z - path[base + 2]) * spanZ) / along;
+      blend = Math.max(0, Math.min(1, blend));
+    }
+
+    return { index: best, time: path[base] + (path[nextBase] - path[base]) * blend };
+  }
+
   update(dt) {
     if (!this.path || !this.group || !this.group.visible) return;
     this.time += dt;

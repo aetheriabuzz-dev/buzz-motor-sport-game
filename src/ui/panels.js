@@ -72,7 +72,7 @@ function resultsRow(label, value) {
 }
 
 export function showTitleMenu({ state, onRace, onFreeRoam, onReset }) {
-  const { box, close } = card('Compton · California', 'Buzz Motor Sport');
+  const { box, close } = card('Compton · California', 'Buzz2-MotorSport');
   const chapter = progress.chapterAt(state.chapter);
 
   box.appendChild(element(
@@ -106,8 +106,8 @@ export function showTitleMenu({ state, onRace, onFreeRoam, onReset }) {
     'p',
     'bm-line',
     touch
-      ? 'Steer with the pads at the bottom left, gas and brake on the right, nitrous above the gas. The flag starts the next race and the wrench opens the garage.'
-      : 'W A S D or the arrow keys drive, Space is the handbrake, Shift is nitrous, Enter starts the race, G opens the garage and P pauses.'
+      ? 'Steer with the pads at the bottom left, gas and brake on the right, nitrous above the gas. The flag starts the next race and the wrench opens the garage. A game pad on the end of a wire works too: the left stick steers, the triggers drive it, A is the handbrake, B the bottle, X the horn, Y the lamps and Start pauses.'
+      : 'W A S D or the arrow keys drive, Space is the handbrake, Shift is nitrous, Enter starts the race, G opens the garage and P pauses. A game pad on the end of a wire works too: the left stick steers, the triggers drive it, A is the handbrake, B the bottle, X the horn, Y the lamps and Start pauses.'
   ));
 
   return { close, primary: onRace };
@@ -253,14 +253,16 @@ function paintRow(label, options, current, cash, onPick) {
 }
 
 /// A card over the road, not a wall: the player is still driving while they
-/// decide what to put on the line.
-export function showChallengePrompt({ name, stakes, cash, onPick, onDismiss }) {
+/// decide what to put on the line. The kicker, the title and the line are the
+/// event's own, so the same card asks for a sprint from the lights and for a run
+/// home from the drive-in.
+export function showChallengePrompt({ name, stakes, cash, kicker, title, line, onPick, onDismiss }) {
   const panel = element('div', 'bm-prompt');
   const box = element('div', 'bm-card bm-prompt-card');
 
-  box.appendChild(element('div', 'bm-kicker', `${name} · at the lights`));
-  box.appendChild(element('h2', 'bm-title', 'Two blocks for the money'));
-  box.appendChild(element('p', 'bm-line', 'Pick what goes on the line. Win it or lose it.'));
+  box.appendChild(element('div', 'bm-kicker', kicker ?? `${name} · at the lights`));
+  box.appendChild(element('h2', 'bm-title', title ?? 'Two blocks for the money'));
+  box.appendChild(element('p', 'bm-line', line ?? 'Pick what goes on the line. Win it or lose it.'));
 
   const row = element('div', 'bm-stakes');
   const picks = stakes.map((value, index) => {
@@ -309,7 +311,7 @@ function damageLabel(damage) {
   return 'Wrecked panels';
 }
 
-export function showGarage({ state, onChange, onRematch, onSeriesRace, onDyno, onTestDrive, onCalendar, onDaybook, onLedger, onSlips, onTrophies, onPractice, onFleet, onDecals, onBuilder, onCard, onSetup, onClose }) {
+export function showGarage({ state, onChange, onRematch, onSeriesRace, onDyno, onTestDrive, onCalendar, onProgramme, onDaybook, onLedger, onSlips, onTrophies, onRecord, onClub, onLogbook, onHall, onPractice, onFleet, onRadio, onCalls, onCrew, onDecals, onLivery, onBuilder, onCard, onSetup, onNight, onClose }) {
   // A sheet rather than a wall: the car stays in view above it, so a paint job
   // can be seen on the car as it is picked.
   const panel = element('div', 'bm-panel is-sheet');
@@ -339,6 +341,66 @@ export function showGarage({ state, onChange, onRematch, onSeriesRace, onDyno, o
     // The fleet: every car in the shop, and what each of them needs.
     box.appendChild(element('div', 'bm-section', 'The fleet'));
     box.appendChild(button('Fleet board', () => onFleet()));
+
+    // The crew: the two cars that ride with the player, and what each of them
+    // has come to on the road.
+    box.appendChild(element('div', 'bm-section', 'The crew'));
+    box.appendChild(button('Crew board', () => onCrew()));
+
+    // The radio: the set in the car on three channels, and which of them the crew
+    // have been called up on in the week.
+    const nights = progress.radioNights(state);
+    const used = nights.filter((night) => night !== null).length;
+    box.appendChild(element('div', 'bm-section', 'The radio'));
+    box.appendChild(button(used > 0
+      ? `Radio board · ${used} used`
+      : 'Radio board', () => onRadio()));
+
+    // The call log: every call made on the radio, newest first, with the car that
+    // answered and what was said on it.
+    const calls = progress.callLog(state);
+    box.appendChild(element('div', 'bm-section', 'The call log'));
+    box.appendChild(button(calls.calls.length > 0
+      ? `Call log · ${calls.calls.length} calls`
+      : 'Call log', () => onCalls()));
+
+    // The logbook: every thing the crew did out on the road, newest first, with
+    // the night and the hour of each of them.
+    const log = progress.logBook(state);
+    box.appendChild(element('div', 'bm-section', 'The logbook'));
+    box.appendChild(button(log.entries.length > 0
+      ? `Logbook · ${log.entries.length} written`
+      : 'Logbook', () => onLogbook()));
+
+    // The lock-up at the yard: an old car under a sheet, and what it costs to
+    // take blind — nothing of it is known until it has been paid for.
+    const lock = progress.lockUpInfo(state);
+    if (lock.open) {
+      box.appendChild(element('div', 'bm-section', 'The lock-up'));
+
+      const row = element('div', 'bm-car');
+      const info = element('div', 'bm-car-info');
+      info.appendChild(element('div', 'bm-car-name', 'An old car under a sheet'));
+      info.appendChild(element('div', 'bm-car-tag', lock.left === 1
+        ? 'At the yard · the last one · take it blind'
+        : `At the yard · ${lock.left} in there · take it blind`));
+      row.appendChild(info);
+
+      const price = lock.price;
+      const buy = button(money(price), () => {
+        if (progress.openLockUp(state)) {
+          onChange('lockup');
+          render();
+        }
+      }, 'small');
+      buy.classList.add('is-slip');
+      buy.setAttribute('aria-label',
+        `Take the old car in the lock-up blind for ${money(price)}`);
+      if (state.cash < price) buy.disabled = true;
+      row.appendChild(buy);
+
+      box.appendChild(row);
+    }
 
     box.appendChild(element('div', 'bm-section', 'The shop'));
     for (const car of progress.garageCars(state)) {
@@ -739,6 +801,11 @@ export function showGarage({ state, onChange, onRematch, onSeriesRace, onDyno, o
     box.appendChild(element('div', 'bm-section', 'This week'));
     box.appendChild(button("This week's races", () => onCalendar()));
 
+    // What is on in the city this night: the picture, the cruise, the market, the
+    // diner and the strip, with a way to be taken to any of them.
+    box.appendChild(element('div', 'bm-section', 'Tonight'));
+    box.appendChild(button('Tonight in Compton', () => onNight()));
+
     // The race builder: the route, the laps and the field, picked here.
     box.appendChild(element('div', 'bm-section', 'Race builder'));
     box.appendChild(button('Build a race', () => onBuilder()));
@@ -775,9 +842,33 @@ export function showGarage({ state, onChange, onRematch, onSeriesRace, onDyno, o
         : `Trophy case · ${rungs} of ${trophies.rungs.length}`,
       () => onTrophies()));
 
+    // The grudge record book: every rung of the ladder taken off the line.
+    const record = progress.grudgeBook(state);
+    box.appendChild(element('div', 'bm-section', 'The grudge ladder'));
+    box.appendChild(button(record.cleared > 0
+      ? 'Record book · the ladder cleared'
+      : record.entries.length > 0
+        ? `Record book · ${record.entries.length} taken`
+        : 'Record book', () => onRecord()));
+
+    // The car club: the strip's regulars and the nights out with them.
+    const club = progress.carClub(state);
+    box.appendChild(element('div', 'bm-section', 'The car club'));
+    box.appendChild(button(club.cruises > 0
+      ? `The regulars · ${club.cruises === 1 ? '1 cruise' : `${club.cruises} cruises`}`
+      : 'The regulars', () => onClub()));
+
+    // The hall of fame: the strip's records, kept beside the trophy board.
+    box.appendChild(button('Hall of fame', () => onHall()));
+
     // The practice tree: a launch practised off a little tree between races.
     box.appendChild(element('div', 'bm-section', 'Practice tree'));
     box.appendChild(button('The practice tree', () => onPractice()));
+
+    // The race day programme: every car that could come to the line tonight,
+    // with what it comes to on the scales and the class it runs in.
+    box.appendChild(element('div', 'bm-section', 'Race day'));
+    box.appendChild(button('The programme', () => onProgramme()));
 
     const paint = progress.paintFor(state, car.id);
     box.appendChild(element('div', 'bm-section', `Paint bay · ${car.name}`));
@@ -802,6 +893,37 @@ export function showGarage({ state, onChange, onRematch, onSeriesRace, onDyno, o
         render();
       }
     }));
+
+    // The paint job of the car in the bay, put on another car in the shop: the
+    // body colour, the livery, the decals and the sponsor, for one price.
+    const copies = progress.copyCars(state).filter((other) => other.id !== car.id);
+
+    if (copies.length > 0) {
+      box.appendChild(element('div', 'bm-section', 'Copy a paint job'));
+
+      for (const other of copies) {
+        const row = element('div', 'bm-up');
+        const info = element('div', 'bm-up-info');
+        info.appendChild(element('div', 'bm-up-name', other.name));
+        info.appendChild(element('div', 'bm-car-tag',
+          'Body, livery, plate and sponsor'));
+        row.appendChild(info);
+
+        const price = progress.copyPrice(state, other.id);
+        const copy = button(money(price), () => {
+          if (progress.copyPaint(state, other.id)) {
+            onChange('copy');
+            render();
+          }
+        }, 'small');
+        copy.setAttribute('aria-label',
+          `Put the paint job on the ${other.name} for ${money(price)}`);
+        if (state.cash < price) copy.disabled = true;
+        row.appendChild(copy);
+
+        box.appendChild(row);
+      }
+    }
 
     // The body kit: a part is bought once and stays on the car it was fitted
     // to, and it shows on the car in the middle of the garage as it goes on.
@@ -848,6 +970,30 @@ export function showGarage({ state, onChange, onRematch, onSeriesRace, onDyno, o
     decalBay.setAttribute('aria-label', `Open the decal bay for ${car.name}`);
     decalRow.appendChild(decalBay);
     box.appendChild(decalRow);
+
+    // The livery: the second colour across the body, the stripe down the doors
+    // and the racing number on them, picked on a car in profile in the editor.
+    const livery = progress.liveryFor(state, car.id);
+    const split = progress.LIVERY_SPLITS.find((entry) => entry.key === livery.split);
+    const stripe = progress.LIVERY_STRIPES.find((entry) => entry.key === livery.stripe);
+    const worn = [split ? split.name : 'Stock'];
+    if (stripe && stripe.key !== 'none') worn.push(stripe.name);
+    if (livery.number) worn.push(`no. ${livery.number}`);
+
+    box.appendChild(element('div', 'bm-section', 'Livery'));
+
+    const liveryRow = element('div', 'bm-up');
+    const liveryInfo = element('div', 'bm-up-info');
+    liveryInfo.appendChild(element('div', 'bm-up-name', worn.join(' · ')));
+    liveryInfo.appendChild(element('div', 'bm-car-tag', 'A split, a stripe and a number'));
+    liveryRow.appendChild(liveryInfo);
+
+    const liveryButton = button('Livery editor', () => {
+      if (onLivery) onLivery();
+    }, 'small');
+    liveryButton.setAttribute('aria-label', `Open the livery editor for ${car.name}`);
+    liveryRow.appendChild(liveryButton);
+    box.appendChild(liveryRow);
 
     // The lap every run on a route has to beat, and the ghost that shows it.
     box.appendChild(element('div', 'bm-section', 'Best laps'));

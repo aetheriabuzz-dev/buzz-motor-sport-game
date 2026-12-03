@@ -134,7 +134,78 @@ export function applyDecals(parts, decals = {}) {
   parts.line.texture.needsUpdate = true;
 }
 
-export function buildCar({ style = 'coupe', color = 0x53257d, accent = 0xffc23d, siren = false, glow = null, kit = null, decals = null } = {}) {
+/// Writes the sticker of the firm that sponsors the car on each of its doors,
+/// in the colour the firm paints it, or cleans the doors off again when there is
+/// no firm on the car.
+export function applySponsor(parts, sponsor = null) {
+  const name = sponsor ? String(sponsor.name ?? '') : '';
+  const color = sponsor && typeof sponsor.color === 'number' ? sponsor.color : 0xffc23d;
+  const paint = `#${color.toString(16).padStart(6, '0')}`;
+
+  for (const part of [parts.left, parts.right]) {
+    const canvas = part.canvas;
+    part.ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    if (name) {
+      part.ctx.fillStyle = 'rgba(18, 12, 28, 0.72)';
+      part.ctx.fillRect(0, 0, canvas.width, canvas.height);
+      part.ctx.strokeStyle = paint;
+      part.ctx.lineWidth = 8;
+      part.ctx.strokeRect(5, 5, canvas.width - 10, canvas.height - 10);
+
+      part.ctx.fillStyle = paint;
+      part.ctx.font = 'bold 38px -apple-system, system-ui, sans-serif';
+      part.ctx.textAlign = 'center';
+      part.ctx.textBaseline = 'middle';
+      part.ctx.fillText(name.toUpperCase(), canvas.width / 2, canvas.height / 2 + 2);
+    }
+
+    part.texture.needsUpdate = true;
+  }
+}
+
+/// Paints the livery on a built car: the second colour across the roof and the
+/// shoulders or across the sills, the stripe down the doors, and the racing
+/// number on them — or takes it all back off again. A car painted again in the
+/// paint bay brings its trim, so the second colour is mixed off it again.
+export function applyLivery(parts, livery = {}, accent = null) {
+  const split = livery.split === 'high' || livery.split === 'low' ? livery.split : 'stock';
+  const stripe = ['thin', 'thick', 'scalloped'].includes(livery.stripe)
+    ? livery.stripe
+    : 'none';
+  const number = typeof livery.number === 'string' ? livery.number : '';
+
+  if (typeof accent === 'number' && parts.splitPaint) {
+    parts.splitPaint.color.copy(new THREE.Color(accent).lerp(new THREE.Color(0x14121b), 0.32));
+  }
+
+  for (const mesh of parts.splitHigh) mesh.visible = split === 'high';
+  parts.splitLow.visible = split === 'low';
+
+  for (const key of ['thin', 'thick', 'scalloped']) {
+    for (const mesh of parts.stripes[key]) mesh.visible = stripe === key;
+  }
+
+  for (const part of parts.numbers) {
+    const canvas = part.canvas;
+    part.ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    if (number) {
+      part.ctx.fillStyle = '#f2eee6';
+      part.ctx.font = 'bold 132px -apple-system, system-ui, sans-serif';
+      part.ctx.textAlign = 'center';
+      part.ctx.textBaseline = 'middle';
+      part.ctx.fillText(number, canvas.width / 2, canvas.height / 2 + 4);
+    }
+
+    part.texture.needsUpdate = true;
+    part.mesh.visible = !!number;
+  }
+
+  parts.livery = { split, stripe, number };
+}
+
+export function buildCar({ style = 'coupe', color = 0x53257d, accent = 0xffc23d, siren = false, glow = null, kit = null, decals = null, sponsor = null, livery = null } = {}) {
   const spec = STYLES[style] ?? STYLES.coupe;
   const group = new THREE.Group();
   const body = new THREE.Group();
@@ -313,6 +384,94 @@ export function buildCar({ style = 'coupe', color = 0x53257d, accent = 0xffc23d,
   const decalParts = { plate: platePart, line: linePart };
   applyDecals(decalParts, decals ?? {});
 
+  // The sticker of the firm that sponsors the car, on each of its doors: a plane
+  // down either side, turned out from it, painted where the car stands.
+  const leftPart = decalStrip(256, 64);
+  const rightPart = decalStrip(256, 64);
+
+  for (const [side, part] of [[-1, leftPart], [1, rightPart]]) {
+    const sticker = new THREE.Mesh(
+      new THREE.PlaneGeometry(Math.min(2.2, l * 0.4), 0.32),
+      new THREE.MeshBasicMaterial({ map: part.texture, transparent: true, depthWrite: false })
+    );
+    sticker.position.set(side * (w / 2 + 0.055), ride + 0.02, l * 0.06);
+    sticker.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+    group.add(sticker);
+  }
+
+  const sponsorParts = { left: leftPart, right: rightPart };
+  applySponsor(sponsorParts, sponsor ?? null);
+
+  // The livery the paint bay can put on: a second colour across the roof and
+  // the shoulders or across the sills, a stripe along the doors, and a racing
+  // number on them. None of it is on the car until the paint bay puts it there.
+  const splitPaint = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(accent).lerp(new THREE.Color(0x14121b), 0.32),
+    roughness: 0.3,
+    metalness: 0.62
+  });
+  const stripePaint = new THREE.MeshStandardMaterial({
+    color: 0xf2eee6, roughness: 0.34, metalness: 0.32
+  });
+
+  // Every panel of the livery sits a hair proud of the shell it is laid over, so
+  // it is seen on the car rather than fighting with the paint under it.
+  const over = (bw, bh, bd, material, x, y, z) => {
+    const mesh = new THREE.Mesh(cube, material);
+    mesh.scale.set(bw, bh, bd);
+    mesh.position.set(x, y, z);
+    mesh.visible = false;
+    body.add(mesh);
+    return mesh;
+  };
+
+  const splitHigh = [];
+  if (spec.roof) splitHigh.push(over(w - 0.3, 0.1, l * 0.34, splitPaint, 0, ride + 0.72, -0.24));
+  splitHigh.push(over(w - 0.14, 0.06, l * 0.3, splitPaint, 0, ride + 0.4, l * 0.26));
+  splitHigh.push(over(w - 0.18, 0.06, l * 0.26, splitPaint, 0, ride + 0.39, -l * 0.3));
+
+  const splitLow = over(w + 0.02, 0.18, l + 0.02, splitPaint, 0, ride - 0.14, 0);
+
+  const stripes = { thin: [], thick: [], scalloped: [] };
+  const sideStripe = (height, y, key) => {
+    for (const side of [-1, 1]) {
+      stripes[key].push(over(0.04, height, l * 0.74, stripePaint,
+        side * (w / 2 + 0.03), y, -l * 0.02));
+    }
+  };
+  sideStripe(0.06, ride + 0.08, 'thin');
+  sideStripe(0.16, ride + 0.07, 'thick');
+
+  // Scallops: a run of chevrons down each side, leaning back over the rear.
+  for (const side of [-1, 1]) {
+    for (let index = 0; index < 5; index += 1) {
+      const chevron = over(0.04, 0.15, 0.3, stripePaint,
+        side * (w / 2 + 0.03), ride + 0.07, l * 0.18 - index * l * 0.13);
+      chevron.rotation.x = side * 0.7;
+      stripes.scalloped.push(chevron);
+    }
+  }
+
+  // The racing number on each of the doors, written on a canvas the paint bay
+  // writes again when another number is picked. It sits outside the arches the
+  // wide rims put on, so it is not swallowed by a wheel that flares out.
+  const numbers = [];
+  for (const side of [-1, 1]) {
+    const part = decalStrip(256, 160);
+    const plane = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.68, 0.42),
+      new THREE.MeshBasicMaterial({ map: part.texture, transparent: true, depthWrite: false })
+    );
+    plane.position.set(side * (w / 2 + 0.21), ride, -l * 0.22);
+    plane.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+    plane.visible = false;
+    group.add(plane);
+    numbers.push({ ...part, mesh: plane });
+  }
+
+  const liveryParts = { splitHigh, splitLow, stripes, numbers, splitPaint };
+  applyLivery(liveryParts, livery ?? {}, accent);
+
   // The light bar, for a cruiser. The police swap the two colours to flash it.
   let sirenLights = null;
   if (siren) {
@@ -383,6 +542,9 @@ export function buildCar({ style = 'coupe', color = 0x53257d, accent = 0xffc23d,
     const beam = new THREE.Mesh(new THREE.ConeGeometry(1.4, 7, 12, 1, true), beamMaterial);
     beam.rotation.x = Math.PI / 2;
     beam.position.set(x, ride + 0.12, l / 2 + 3.2);
+    // Where the pool of light starts, kept so the weather can cut its reach back
+    // in the fog without the near end drifting away from the nose.
+    beam.userData.baseZ = l / 2 + 3.2;
     beam.visible = false;
     group.add(beam);
     beams.push(beam);
@@ -478,6 +640,8 @@ export function buildCar({ style = 'coupe', color = 0x53257d, accent = 0xffc23d,
     glowMesh,
     kit: kitParts,
     decals: decalParts,
+    sponsor: sponsorParts,
+    livery: liveryParts,
     purge,
     purgeMaterial,
     pops,

@@ -14,7 +14,10 @@ registerIcons([
   'chevron-left', 'chevron-right', 'arrow-up', 'arrow-down',
   'zap', 'wind', 'flag', 'wrench', 'radio', 'map', 'camera', 'lock', 'x',
   'droplet', 'moon', 'play', 'rotate-ccw', 'trophy', 'users', 'megaphone', 'lightbulb',
-  'video', 'images', 'trash-2', 'truck', 'fuel', 'timer', 'swords', 'dices', 'eye'
+  'gauge', 'disc',
+  'video', 'images', 'trash-2', 'truck', 'fuel', 'timer', 'swords', 'dices', 'eye',
+  'compass', 'phone', 'utensils', 'shopping-bag', 'ticket', 'popcorn', 'pin',
+  'scan', 'aperture'
 ]);
 
 const renderer = new THREE.WebGLRenderer({

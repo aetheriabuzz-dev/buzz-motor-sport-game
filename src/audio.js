@@ -79,6 +79,25 @@ const BAND = {
   }
 };
 
+// The intermission reel at the drive-in: a jaunty little tune of its own, heard
+// over the car radio through the adverts and the cartoon between the picture and
+// the late showing.
+const JINGLE = {
+  stepDuration: 60 / 152 / 4,
+  root: 132,
+  bassType: 'triangle',
+  bassLevel: 0.5,
+  bassLength: 0.2,
+  kickLevel: 0.4,
+  hatLevel: 0.24,
+  pattern: {
+    bass: [0, 4, 7, 4, 0, 4, 7, 12, 0, 4, 7, 4, 5, 4, 2, 0],
+    kick: [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0],
+    snare: [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1],
+    hat: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+  }
+};
+
 export class GameAudio {
   constructor() {
     this.context = null;
@@ -95,6 +114,13 @@ export class GameAudio {
     this.bandLevel = 0;
     this.bandStep = 0;
     this.bandNextTime = 0;
+
+    // The intermission reel: how loud its jaunty tune is, where the pattern is,
+    // and when the next step of it is played.
+    this.jingleGain = null;
+    this.jingleLevel = 0;
+    this.jingleStep = 0;
+    this.jingleNextTime = 0;
   }
 
   // ---- setup -------------------------------------------------------------
@@ -226,6 +252,21 @@ export class GameAudio {
     this.whooshFilter.connect(this.whooshGain);
     this.whooshGain.connect(this.master);
     this.whoosh.start();
+
+    // Water thrown off the tyres on a wet road, a hiss of spray high up under
+    // the arches that the car draws out as it goes.
+    this.hiss = context.createBufferSource();
+    this.hiss.buffer = this.noise;
+    this.hiss.loop = true;
+    this.hissFilter = context.createBiquadFilter();
+    this.hissFilter.type = 'highpass';
+    this.hissFilter.frequency.value = 2400;
+    this.hissGain = context.createGain();
+    this.hissGain.gain.value = 0;
+    this.hiss.connect(this.hissFilter);
+    this.hissFilter.connect(this.hissGain);
+    this.hissGain.connect(this.master);
+    this.hiss.start();
   }
 
   buildRadio() {
@@ -238,14 +279,21 @@ export class GameAudio {
     this.bandGain = this.context.createGain();
     this.bandGain.gain.value = 0;
     this.bandGain.connect(this.master);
+
+    // The intermission reel at the drive-in has one as well, so its jaunty tune is
+    // heard over the car radio with the picture off.
+    this.jingleGain = this.context.createGain();
+    this.jingleGain.gain.value = 0;
+    this.jingleGain.connect(this.master);
   }
 
   // ---- the frame ---------------------------------------------------------
 
   /// `revs` is 0 at a standstill and 1 at the top of the car's speed, `drift`
-  /// is how hard the tyres are sliding, `boosting` is the nitrous tank, and
-  /// `missing` is a wrecked engine dropping out for a moment.
-  update(dt, { revs = 0, drift = 0, boosting = false, missing = false } = {}) {
+  /// is how hard the tyres are sliding, `boosting` is the nitrous tank,
+  /// `missing` is a wrecked engine dropping out for a moment, and `hiss` is the
+  /// water thrown off the tyres, from a dry road at 0 to a soaked one at 1.
+  update(dt, { revs = 0, drift = 0, boosting = false, missing = false, hiss = 0 } = {}) {
     const context = this.context;
     if (!context) return;
 
@@ -273,8 +321,14 @@ export class GameAudio {
     this.whooshGain.gain.setTargetAtTime(boosting ? 0.16 : 0, now, boosting ? 0.06 : 0.25);
     this.whooshFilter.frequency.setTargetAtTime(boosting ? 2100 : 700, now, 0.2);
 
+    // The spray comes up with the water and opens out higher as more of it is
+    // thrown, and is gone by the time the road is dry.
+    this.hissGain.gain.setTargetAtTime(hiss * 0.12, now, hiss > 0 ? 0.1 : 0.25);
+    this.hissFilter.frequency.setTargetAtTime(1800 + hiss * 2600, now, 0.15);
+
     this.scheduleRadio();
     this.scheduleBand();
+    this.scheduleJingle();
   }
 
   scheduleRadio() {
@@ -325,6 +379,38 @@ export class GameAudio {
       this.playStep(BAND, this.bandStep, this.bandNextTime, this.bandGain);
       this.bandNextTime += BAND.stepDuration;
       this.bandStep = (this.bandStep + 1) % BAND.pattern.bass.length;
+    }
+  }
+
+  // ---- the intermission reel ----------------------------------------------
+
+  /// The jaunty tune of the intermission reel at the drive-in, heard over the car
+  /// radio through the adverts and the cartoon between the picture and the late
+  /// showing. The volume is how loud it is heard, from nothing when the reel is not
+  /// running to 1 at the screen.
+  setJingle(volume) {
+    if (!this.context || !this.jingleGain) return;
+
+    const level = Math.max(0, Math.min(1, volume));
+    if (Math.abs(level - this.jingleLevel) < 0.04) return;
+
+    this.jingleLevel = level;
+    this.jingleGain.gain.setTargetAtTime(0.3 * level, this.context.currentTime, 0.14);
+  }
+
+  scheduleJingle() {
+    if (!this.context || !this.jingleGain || this.jingleLevel <= 0.001) return;
+
+    const context = this.context;
+    if (this.jingleNextTime < context.currentTime - 0.1) {
+      this.jingleNextTime = context.currentTime + 0.05;
+    }
+
+    const horizon = context.currentTime + 0.2;
+    while (this.jingleNextTime < horizon) {
+      this.playStep(JINGLE, this.jingleStep, this.jingleNextTime, this.jingleGain);
+      this.jingleNextTime += JINGLE.stepDuration;
+      this.jingleStep = (this.jingleStep + 1) % JINGLE.pattern.bass.length;
     }
   }
 
@@ -386,6 +472,35 @@ export class GameAudio {
     gain.connect(this.master);
     osc.start(now);
     osc.stop(now + 0.2);
+  }
+
+  /// The hour struck on the clock of the night: a low bell of two tones, a fifth
+  /// apart, rung out over the engine and the radio. `level` is how loud it is
+  /// heard, soft through the sunset and louder once the night is in.
+  bell(level = 1) {
+    const context = this.context;
+    if (!context) return;
+
+    const now = context.currentTime;
+    const volume = Math.max(0.05, Math.min(1, level)) * 0.15;
+
+    for (const [frequency, share, length] of [[196, 1, 1.9], [294, 0.55, 1.4]]) {
+      const osc = context.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(frequency, now);
+
+      // The tone dies away slowly the way a bell does, and the second tone under
+      // it is shorter, so the hour is heard as two tones rather than as one.
+      const gain = context.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(volume * share, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + length);
+
+      osc.connect(gain);
+      gain.connect(this.master);
+      osc.start(now);
+      osc.stop(now + length + 0.05);
+    }
   }
 
   /// The crack of the exhaust when the throttle is lifted at revs: a short
@@ -459,6 +574,54 @@ export class GameAudio {
     source.stop(now + 0.6);
   }
 
+  /// The shutter of every camera in the game: the mirror going up as a bright
+  /// click, and the film winding on as a softer tick just behind it. It goes
+  /// straight to the master, so it is heard over the engine and the radio, and
+  /// every shot is given nodes of its own rather than a voice held open for it,
+  /// so two shots in a row are heard as two clicks and never as one longer one.
+  shutter() {
+    const context = this.context;
+    if (!context || !this.noise) return;
+
+    const now = context.currentTime;
+
+    // The mirror going up: a click of noise off the top of the screen.
+    const source = context.createBufferSource();
+    source.buffer = this.noise;
+
+    const filter = context.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(3400, now);
+    filter.Q.value = 1.5;
+
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.26, now + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.master);
+    source.start(now);
+    source.stop(now + 0.07);
+
+    // The film winding on: a softer tick a moment behind the click, so the
+    // sound is read as a shutter rather than as a switch.
+    const wind = context.createOscillator();
+    wind.type = 'square';
+    wind.frequency.setValueAtTime(1240, now + 0.035);
+
+    const tick = context.createGain();
+    tick.gain.setValueAtTime(0.0001, now + 0.035);
+    tick.gain.exponentialRampToValueAtTime(0.06, now + 0.045);
+    tick.gain.exponentialRampToValueAtTime(0.0001, now + 0.1);
+
+    wind.connect(tick);
+    tick.connect(this.master);
+    wind.start(now + 0.035);
+    wind.stop(now + 0.11);
+  }
+
   /// The horn, out over the engine: two tones held together in a short blast.
   horn() {
     const context = this.context;
@@ -485,6 +648,306 @@ export class GameAudio {
       osc.connect(filter);
       osc.start(now);
       osc.stop(now + 0.54);
+    }
+  }
+
+  /// The fill the crew takes at the pumps, heard from the line: the nozzle
+  /// clunking into the filler neck and the ticks of the tank filling behind it,
+  /// out over the engine and the radio like the rest of the night.
+  pump() {
+    const context = this.context;
+    if (!context || !this.noise) return;
+
+    const now = context.currentTime;
+
+    // The nozzle going in: a dull clunk of metal on the neck of the tank.
+    const clunk = context.createBufferSource();
+    clunk.buffer = this.noise;
+
+    const clunkFilter = context.createBiquadFilter();
+    clunkFilter.type = 'lowpass';
+    clunkFilter.frequency.value = 420;
+
+    const clunkGain = context.createGain();
+    clunkGain.gain.setValueAtTime(0.0001, now);
+    clunkGain.gain.exponentialRampToValueAtTime(0.2, now + 0.012);
+    clunkGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+
+    clunk.connect(clunkFilter);
+    clunkFilter.connect(clunkGain);
+    clunkGain.connect(this.master);
+    clunk.start(now);
+    clunk.stop(now + 0.18);
+
+    // The tank filling: a few ticks a little apart behind the clunk.
+    for (let i = 0; i < 3; i += 1) {
+      const at = now + 1.1 + i * 0.55;
+
+      const tick = context.createBufferSource();
+      tick.buffer = this.noise;
+
+      const filter = context.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 2200;
+      filter.Q.value = 2.4;
+
+      const gain = context.createGain();
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(0.07, at + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.05);
+
+      tick.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.master);
+      tick.start(at);
+      tick.stop(at + 0.06);
+    }
+  }
+
+  /// The door of one of the crew's cars, as it is called out of the shop's
+  /// forecourt or sent home again: the thunk of a door swinging shut and the
+  /// latch catching behind it, out over the engine and the radio. Each car gets
+  /// nodes of its own, so two of them called out together are heard as two
+  /// doors rather than as one longer thunk.
+  door(delay = 0) {
+    const context = this.context;
+    if (!context || !this.noise) return;
+
+    const now = context.currentTime + Math.max(0, Number(delay) || 0);
+
+    // The door swinging shut: a dull thunk of the body onto its seal.
+    const source = context.createBufferSource();
+    source.buffer = this.noise;
+
+    const filter = context.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(300, now);
+    filter.Q.value = 1.2;
+
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.2, now + 0.014);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
+
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.master);
+    source.start(now);
+    source.stop(now + 0.22);
+
+    // The latch catching: a small click a moment behind the thunk, so the door
+    // is heard as a door rather than as a knock.
+    const latch = context.createOscillator();
+    latch.type = 'square';
+    latch.frequency.setValueAtTime(180, now + 0.03);
+
+    const click = context.createGain();
+    click.gain.setValueAtTime(0.0001, now + 0.03);
+    click.gain.exponentialRampToValueAtTime(0.045, now + 0.038);
+    click.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
+
+    latch.connect(click);
+    click.connect(this.master);
+    latch.start(now + 0.03);
+    latch.stop(now + 0.08);
+  }
+
+  /// The roller door of the shop: a low two-tone chime as it rolls up, heard out
+  /// over the forecourt and onto the street, and a softer one as it rolls down, so
+  /// the shop opening is heard before its lights come on. The two tones are struck
+  /// one after the other rather than together, which is what makes it a chime of a
+  /// door rather than a bell of the city.
+  chime(up = true, delay = 0) {
+    const context = this.context;
+    if (!context) return;
+
+    const now = context.currentTime + Math.max(0, Number(delay) || 0);
+
+    // Rolling up it rings out over the forecourt and onto the street; rolling down
+    // it is the softer one, so a door closing is heard without being announced.
+    const level = up ? 0.075 : 0.038;
+
+    for (const [index, frequency] of [330, 262].entries()) {
+      const at = now + index * 0.2;
+
+      const osc = context.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(frequency, at);
+
+      // Struck and left to ring out rather than held, so the two tones are heard
+      // as two notes of a door rather than as one long hum over the engine.
+      const gain = context.createGain();
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(level, at + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.46);
+
+      // The top of the chime is taken off, so it is heard low and soft over the
+      // engine and the radio rather than ringing over the street.
+      const filter = context.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 1800;
+
+      osc.connect(gain);
+      gain.connect(filter);
+      filter.connect(this.master);
+
+      osc.start(at);
+      osc.stop(at + 0.5);
+    }
+  }
+
+  /// The set in the car keyed on the CB radio, out on the road behind the player:
+  /// a click of the switch and a short squelch of static as the set opens, and
+  /// another click as it is let go. The crew's answer is the same set heard a
+  /// moment later, so the two are a conversation rather than a radio held open.
+  radio(delay = 0) {
+    const context = this.context;
+    if (!context || !this.noise) return;
+
+    const now = context.currentTime + Math.max(0, Number(delay) || 0);
+
+    // The switch: a small click of the set being keyed, higher than the latch of
+    // a door so it is heard as a radio rather than as the car.
+    const key = context.createOscillator();
+    key.type = 'square';
+    key.frequency.setValueAtTime(640, now);
+
+    const keyGain = context.createGain();
+    keyGain.gain.setValueAtTime(0.0001, now);
+    keyGain.gain.exponentialRampToValueAtTime(0.035, now + 0.006);
+    keyGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
+
+    key.connect(keyGain);
+    keyGain.connect(this.master);
+    key.start(now);
+    key.stop(now + 0.06);
+
+    // The squelch: a short burst of static as the set opens, taken thin and high
+    // so it is heard as a radio and not as the road under the car.
+    const source = context.createBufferSource();
+    source.buffer = this.noise;
+
+    const filter = context.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1600;
+    filter.Q.value = 1.4;
+
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(0.0001, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.075, now + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.master);
+    source.start(now + 0.02);
+    source.stop(now + 0.24);
+
+    // Let go: a click a moment after the squelch, so it is heard as a set keyed
+    // for a moment rather than as static left hanging over the engine.
+    const out = context.createOscillator();
+    out.type = 'square';
+    out.frequency.setValueAtTime(480, now + 0.26);
+
+    const outGain = context.createGain();
+    outGain.gain.setValueAtTime(0.0001, now + 0.26);
+    outGain.gain.exponentialRampToValueAtTime(0.028, now + 0.266);
+    outGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.31);
+
+    out.connect(outGain);
+    outGain.connect(this.master);
+    out.start(now + 0.26);
+    out.stop(now + 0.32);
+  }
+
+  /// The engine of one of the crew's cars turning over and catching as it pulls
+  /// out of the rows at the drive-in: a starter motor whirring low down and then
+  /// the engine catching under it and settling to a low idle. Each car gets nodes
+  /// of its own, so a row of them pulling out one behind another is heard as a
+  /// row of engines rather than as one longer one.
+  ignition(delay = 0) {
+    const context = this.context;
+    if (!context) return;
+
+    const now = context.currentTime + Math.max(0, Number(delay) || 0);
+
+    // The starter motor: a flat whirr low down, turning the engine over.
+    const starter = context.createOscillator();
+    starter.type = 'sawtooth';
+    starter.frequency.setValueAtTime(58, now);
+    starter.frequency.linearRampToValueAtTime(74, now + 0.56);
+
+    const whirr = context.createBiquadFilter();
+    whirr.type = 'lowpass';
+    whirr.frequency.setValueAtTime(420, now);
+    whirr.Q.value = 1.6;
+
+    const turn = context.createGain();
+    turn.gain.setValueAtTime(0.0001, now);
+    turn.gain.exponentialRampToValueAtTime(0.07, now + 0.06);
+    turn.gain.setValueAtTime(0.07, now + 0.5);
+    turn.gain.exponentialRampToValueAtTime(0.0001, now + 0.58);
+
+    starter.connect(whirr);
+    whirr.connect(turn);
+    turn.connect(this.master);
+    starter.start(now);
+    starter.stop(now + 0.6);
+
+    // The engine catching: it holds a beat over the whirr and then drops to the
+    // idle it sits at in the rows, so the car is heard leaving rather than
+    // standing there with its engine running.
+    const engine = context.createOscillator();
+    engine.type = 'sawtooth';
+    engine.frequency.setValueAtTime(38, now + 0.5);
+    engine.frequency.linearRampToValueAtTime(48, now + 0.62);
+    engine.frequency.linearRampToValueAtTime(42, now + 1.1);
+
+    const body = context.createBiquadFilter();
+    body.type = 'lowpass';
+    body.frequency.setValueAtTime(320, now + 0.5);
+    body.Q.value = 0.9;
+
+    const idle = context.createGain();
+    idle.gain.setValueAtTime(0.0001, now + 0.5);
+    idle.gain.exponentialRampToValueAtTime(0.13, now + 0.62);
+    idle.gain.exponentialRampToValueAtTime(0.0001, now + 1.6);
+
+    engine.connect(body);
+    body.connect(idle);
+    idle.connect(this.master);
+    engine.start(now + 0.5);
+    engine.stop(now + 1.62);
+  }
+
+  /// The horn of the crew at the player, a short two-tone toot out over the
+  /// engine and the radio: it is a smaller voice than the player's own horn, so
+  /// the flash of their lights is heard as it is seen.
+  toot() {
+    const context = this.context;
+    if (!context) return;
+
+    const now = context.currentTime;
+
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.11, now + 0.015);
+    gain.gain.setValueAtTime(0.11, now + 0.12);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
+    gain.connect(this.master);
+
+    const filter = context.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 2400;
+    filter.connect(gain);
+
+    for (const frequency of [523, 622]) {
+      const osc = context.createOscillator();
+      osc.type = 'square';
+      osc.frequency.value = frequency;
+      osc.connect(filter);
+      osc.start(now);
+      osc.stop(now + 0.21);
     }
   }
 
@@ -701,6 +1164,7 @@ export class GameAudio {
       this.engineLfo.stop();
       this.squeal.stop();
       this.whoosh.stop();
+      this.hiss.stop();
       this.context.close();
     } catch (error) {
       // A voice that had already stopped is not worth a second thought.

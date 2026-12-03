@@ -10,6 +10,7 @@ import * as progress from '../game/progress.js';
 import * as panels from '../ui/panels.js';
 import { haptic } from '../haptics.js';
 import { GameScene } from './GameScene.js';
+import { Input, PAD_BUTTONS } from '../input.js';
 
 export class TitleScene extends Scene {
   create() {
@@ -77,6 +78,11 @@ export class TitleScene extends Scene {
       if (primary) primary();
     };
     window.addEventListener('keydown', this.onKey);
+
+    // The menu is read from a pad as well, so a controller on its own starts the
+    // career: the stick stays the car's when the city opens, and here Start and A
+    // both take the button the menu is waiting on.
+    this.input = new Input();
   }
 
   enter(options) {
@@ -97,6 +103,16 @@ export class TitleScene extends Scene {
 
   update(dt) {
     this.turntable.rotation.y += dt * 0.32;
+
+    // Start or A on a pad takes the menu's button, as Enter does on the keyboard.
+    this.input.read();
+    const pressed = this.input.padPressed();
+    if (pressed.size === 0) return;
+    if (!pressed.has(PAD_BUTTONS.pause) && !pressed.has(PAD_BUTTONS.handbrake)) return;
+    if (!this.panel) return;
+
+    const primary = this.panel.primary;
+    if (primary) primary();
   }
 
   resize(width, height) {
@@ -105,6 +121,7 @@ export class TitleScene extends Scene {
 
   dispose() {
     window.removeEventListener('keydown', this.onKey);
+    if (this.input) this.input.detach();
     clearHUD();
   }
 }

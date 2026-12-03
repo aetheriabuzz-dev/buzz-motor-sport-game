@@ -35,6 +35,14 @@ const BURN_HEAT = 0.28;
 const BURN_CASH = 0.45;
 const PUFFS = 15;
 
+// The hop-off in the box, of a night: how still the car is held and how hard the
+// brake is pumped for the front end to come up, how high a pump lifts it and how
+// fast it settles back down, and what a point of the crowd's score is worth.
+const HOP_STILL = 2;
+const HOP_LIFT = 0.42;
+const HOP_FALL = 0.9;
+const HOP_CASH = 0.5;
+
 function lotTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -112,8 +120,8 @@ function boxTexture() {
 
 export class DriftLot {
   constructor({
-    scene, colliders, getPlayer, best = 0, burnoutBest = 0,
-    getControl, getNight, onScore, onFinish, onBurnoutScore, onBurnout
+    scene, colliders, getPlayer, best = 0, burnoutBest = 0, hopBest = 0,
+    getControl, getNight, onScore, onFinish, onBurnoutScore, onBurnout, onHop
   }) {
     this.scene = scene;
     this.getPlayer = getPlayer;
@@ -123,12 +131,14 @@ export class DriftLot {
     this.onFinish = onFinish;
     this.onBurnoutScore = onBurnoutScore;
     this.onBurnout = onBurnout;
+    this.onHop = onHop;
 
     this.state = 'idle';
     this.score = 0;
     this.quiet = 0;
     this.best = best;
     this.burnoutBest = burnoutBest;
+    this.hopBest = hopBest;
 
     // The burnout in the box: how long it has run for, whether the tyres boiled
     // in it, whether the night's competition has been run, and how big the cloud
@@ -139,6 +149,17 @@ export class DriftLot {
     this.cloud = 0;
     this.puffSpots = [];
     this.puffDummy = new THREE.Object3D();
+
+    // The hop-off in the box: how far the front end is up on the hydraulics, how
+    // many pumps are strung together, how many the night has taken, whether the
+    // night's competition has been run, what the run has scored, and whether the
+    // brake was held the frame before.
+    this.hopLevel = 0;
+    this.hopChain = 0;
+    this.hopPumps = 0;
+    this.hopScore = 0;
+    this.hopSpent = false;
+    this.hopHeld = false;
 
     this.build(colliders);
   }
@@ -288,39 +309,35 @@ export class DriftLot {
     ctx.lineWidth = 8;
     ctx.strokeRect(10, 10, 492, 172);
 
-    // The two of them side by side: the drift run, and the burnout beside it.
+    // The three of them side by side: the drift run, the burnout and the hop.
     ctx.strokeStyle = 'rgba(255, 194, 61, 0.25)';
     ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(256, 28);
-    ctx.lineTo(256, 164);
-    ctx.stroke();
+    for (const x of [170, 341]) {
+      ctx.beginPath();
+      ctx.moveTo(x, 28);
+      ctx.lineTo(x, 164);
+      ctx.stroke();
+    }
 
     ctx.textAlign = 'center';
 
-    ctx.fillStyle = '#ffd479';
-    ctx.font = 'bold 27px -apple-system, system-ui, sans-serif';
-    ctx.fillText('DRIFT LOT', 128, 48);
+    const block = (x, title, value, label) => {
+      ctx.fillStyle = '#ffd479';
+      ctx.font = 'bold 24px -apple-system, system-ui, sans-serif';
+      ctx.fillText(title, x, 46);
 
-    ctx.fillStyle = '#f7f1ff';
-    ctx.font = 'bold 58px -apple-system, system-ui, sans-serif';
-    ctx.fillText(String(Math.round(this.best)), 128, 112);
+      ctx.fillStyle = '#f7f1ff';
+      ctx.font = 'bold 48px -apple-system, system-ui, sans-serif';
+      ctx.fillText(String(Math.round(value)), x, 106);
 
-    ctx.fillStyle = 'rgba(255, 212, 121, 0.7)';
-    ctx.font = 'bold 18px -apple-system, system-ui, sans-serif';
-    ctx.fillText('BEST RUN', 128, 148);
+      ctx.fillStyle = 'rgba(255, 212, 121, 0.7)';
+      ctx.font = 'bold 16px -apple-system, system-ui, sans-serif';
+      ctx.fillText(label, x, 146);
+    };
 
-    ctx.fillStyle = '#ffd479';
-    ctx.font = 'bold 27px -apple-system, system-ui, sans-serif';
-    ctx.fillText('BURNOUT', 384, 48);
-
-    ctx.fillStyle = '#f7f1ff';
-    ctx.font = 'bold 58px -apple-system, system-ui, sans-serif';
-    ctx.fillText(String(Math.round(this.burnoutBest)), 384, 112);
-
-    ctx.fillStyle = 'rgba(255, 212, 121, 0.7)';
-    ctx.font = 'bold 18px -apple-system, system-ui, sans-serif';
-    ctx.fillText('BEST BURNOUT', 384, 148);
+    block(85, 'DRIFT LOT', this.best, 'BEST RUN');
+    block(256, 'BURNOUT', this.burnoutBest, 'BEST BURNOUT');
+    block(427, 'HOP-OFF', this.hopBest, 'BEST HOP');
 
     this.boardTexture.needsUpdate = true;
   }
@@ -422,6 +439,83 @@ export class DriftLot {
     }
   }
 
+  // ---- the hop-off in the box --------------------------------------------
+
+  /// The hydraulics are pumped in the box of a night: the front end comes up off
+  /// the road on every pump of the brake, and the crowd scores it on how high it
+  /// hops and how many are strung together. A set of pumps that has already made
+  /// a few tonight lifts it lower, and the best hop goes up on the board.
+  updateHop(dt, player) {
+    const control = this.getControl ? this.getControl() : null;
+    const throttle = control ? control.throttle ?? 0 : 0;
+    const held = control
+      ? (control.brake ?? 0) > 0.25 || !!control.handbrake
+      : false;
+
+    // A pump is the brake let in again with the throttle out of it, so the box
+    // is not pumping the hydraulics through a burnout.
+    const pumping = held && !this.hopHeld && throttle < 0.2;
+    this.hopHeld = held;
+
+    // The competition is on once a night: it is offered again once the sky has
+    // turned away from the night and come back round to it.
+    const night = this.getNight ? !!this.getNight() : true;
+    if (!night) this.hopSpent = false;
+
+    const still = Math.abs(player.speed) <= HOP_STILL;
+    const ready = night && !this.hopSpent && this.state !== 'burnout'
+      && still && this.inBox(player);
+
+    if (ready && pumping) {
+      // Every pump the set has made tonight lifts the front end a little lower.
+      const tired = Math.min(0.6, this.hopPumps * 0.04);
+      const lift = HOP_LIFT * (1 - tired);
+
+      this.hopLevel = Math.min(1, this.hopLevel + lift);
+      this.hopChain = this.hopLevel > 0.06 ? this.hopChain + 1 : 1;
+      this.hopPumps += 1;
+
+      // The crowd scores it on how high it hops and how many are strung.
+      this.hopScore += (5 + 32 * this.hopLevel) * (1 + this.hopChain * 0.22);
+    }
+
+    // The front end settles back down once the pumps are let off.
+    if (this.hopLevel > 0) {
+      this.hopLevel = Math.max(0, this.hopLevel - dt * HOP_FALL);
+    }
+
+    // The string of them is done with once the front end is back on the road, or
+    // the car is let go or taken out of the box.
+    if (this.hopChain > 0) {
+      const letGo = !this.inBox(player) || Math.abs(player.speed) > HOP_STILL;
+      if (this.hopLevel <= 0 || letGo) this.settleHop();
+    }
+
+    player.setHop(this.hopLevel);
+  }
+
+  /// The string of pumps is over: what it scored is paid a small purse, and the
+  /// best of them is kept on the lot's board. It is on once a night.
+  settleHop() {
+    const score = Math.round(this.hopScore);
+
+    this.hopChain = 0;
+    this.hopScore = 0;
+    this.hopLevel = 0;
+    if (score <= 0) return;
+
+    this.hopSpent = true;
+
+    let beaten = false;
+    if (score > this.hopBest) {
+      this.hopBest = score;
+      this.drawBoard();
+      beaten = true;
+    }
+
+    if (this.onHop) this.onHop({ score, beaten });
+  }
+
   /// The burnout in the box: the car is held still with the throttle in and the
   /// tyres are lit up, the crowd scoring it on how hard and how long the smoke
   /// runs. It is on once a night, and once it has been run it is not offered
@@ -481,11 +575,19 @@ export class DriftLot {
 
     if (!roaming) {
       if (this.state !== 'idle') this.abort();
+
+      // The hydraulics are let off with the lot left behind.
+      this.hopLevel = 0;
+      this.hopChain = 0;
+      this.hopScore = 0;
+      player.setHop(0);
       return;
     }
 
-    // The burnout in the box, and the run round the lot.
+    // The burnout in the box, and the hop-off pumped in it, with the run round
+    // the lot.
     this.updateBurnout(dt, player);
+    this.updateHop(dt, player);
     if (this.state === 'burnout') return;
 
     if (this.state === 'idle') {
@@ -526,6 +628,12 @@ export class DriftLot {
   /// score, less than a good run round the lot pays.
   burnoutPayout(score) {
     return Math.round(score * BURN_CASH);
+  }
+
+  /// What a string of hops is worth at the end of it: a small purse for the
+  /// crowd's score, less than a good run round the lot pays.
+  hopPayout(score) {
+    return Math.round(score * HOP_CASH);
   }
 
   /// The best burnout ever made on the lot is put up on the board.

@@ -25,7 +25,7 @@ function hexOf(value) {
   return `#${Number(value).toString(16).padStart(6, '0')}`;
 }
 
-export function showDecalBay({ state, carId, onPaint, onClose }) {
+export function showDecalBay({ state, carId, onPaint, onSponsor, onClose }) {
   const now = progress.decalsFor(state, carId);
   const draft = { ...now };
 
@@ -168,6 +168,34 @@ export function showDecalBay({ state, carId, onPaint, onClose }) {
     }
     paintRow.appendChild(swatches);
     panel.appendChild(paintRow);
+
+    // ---- the sponsor ------------------------------------------------------
+
+    const sponsorRow = element('div', 'bm-decal-row');
+    sponsorRow.appendChild(element('div', 'bm-decal-label',
+      'The doors · a firm on them, paid once'));
+
+    const sponsors = element('div', 'bm-decal-presets');
+    const worn = progress.sponsorFor(state, carId);
+
+    for (const firm of progress.SPONSORS) {
+      const price = progress.sponsorCost(state, carId, firm.key);
+      const chip = element('button',
+        `bm-decal-preset${worn && worn.key === firm.key ? ' is-on' : ''}`, firm.name);
+      chip.type = 'button';
+      chip.setAttribute('aria-label',
+        `${firm.name} on the doors for ${money(firm.price)}, ${money(firm.race)} a race won`);
+      chip.disabled = state.cash < price;
+      chip.addEventListener('click', () => {
+        if (!progress.buySponsor(state, carId, firm.key)) return;
+        if (onSponsor) onSponsor();
+        render();
+      });
+      sponsors.appendChild(chip);
+    }
+
+    sponsorRow.appendChild(sponsors);
+    panel.appendChild(sponsorRow);
 
     // ---- what it comes to ------------------------------------------------
 
