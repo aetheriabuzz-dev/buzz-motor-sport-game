@@ -6028,6 +6028,10 @@ export class DragStrip {
   update(dt, roaming) {
     if (this.cooldown > 0) this.cooldown -= dt;
 
+    // The car the player is driving, read once for everything below that looks at
+    // where it is on the road rather than at what it is doing.
+    const player = this.getPlayer();
+
     // The last-run light on the tower, lit for the night's last run and out
     // again once the strip has opened on the next night.
     this.updateLastRun();
@@ -6167,7 +6171,6 @@ export class DragStrip {
       this.trapGlow.material.opacity = 0;
     }
 
-    const player = this.getPlayer();
     const toLine = Math.hypot(player.position.x - START.x, player.position.z - START.z);
 
     // Driving away re-arms the strip for the next run.
